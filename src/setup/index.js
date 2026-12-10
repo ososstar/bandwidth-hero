@@ -144,10 +144,10 @@ export default class Setup extends React.Component {
                   width="580"
                   height="335"
                   src="https://www.youtube.com/embed/y3tkYEXAics"
-                  frameborder="0"
-                  gesture="media"
-                  allow="encrypted-media"
-                  allowfullscreen
+                  title="Deploying the data compression service to Heroku"
+                  frameBorder="0"
+                  allow="autoplay; encrypted-media"
+                  allowFullScreen
                 />
               </p>
             </Accordion.Content>
