@@ -12,12 +12,14 @@ return{
   entry: {
     popup: './src/popup.js',
     setup: './src/setup.js',
-    background: './src/background.js',
-    update: './src/update.js'
+    background: './src/background.js'
   },
   output: {
     path: path.resolve(__dirname, 'dist'),
-    filename: '[name].bundle.js'
+    filename: '[name].bundle.js',
+    // The background bundle runs inside a service worker, where `window` is
+    // not defined.
+    globalObject: 'self'
   },
   module: {
     rules: [

@@ -14,7 +14,9 @@ export default ({
   disabledOnChange,
   convertBwOnChange,
   isWebpSupported,
-  compressionLevelOnChange
+  compressionLevelOnChange,
+  relaxCsp,
+  relaxCspOnChange
 }) => (
   <div>
     <UsageStatistic
@@ -36,6 +38,8 @@ export default ({
       disabledOnChange={disabledOnChange}
       convertBwOnChange={convertBwOnChange}
       compressionLevelOnChange={compressionLevelOnChange}
+      relaxCsp={relaxCsp}
+      relaxCspOnChange={relaxCspOnChange}
     />
   </div>
 )

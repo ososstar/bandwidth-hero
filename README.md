@@ -8,6 +8,22 @@ you browse web pages by compressing all images on the page. It uses
 [data compression service](https://github.com/ayastreb/bandwidth-hero-proxy) to convert images to
 low-resolution [WebP](https://developers.google.com/speed/webp/) or JPEG images.
 
+## Manifest V3 (3.x)
+
+Version 3 is a Manifest V3 port for current Chrome and Edge, which no longer allow blocking
+`webRequest`. Images are redirected with `declarativeNetRequest` rules instead, and that changes
+what the compression service has to accept:
+
+- **Your proxy needs the patch in [`proxy-patch/`](proxy-patch/README.md).** The image URL is sent
+  unencoded as the last parameter. Failed images are redirected back with a `bh-bypass=1` marker.
+- **Strict-CSP sites:** while compression is active, the extension removes the page's
+  `Content-Security-Policy` header so proxied images can load. MV3 can only remove the header, not
+  edit it. Turn this off under Compression settings, or add the site to the disabled list.
+- Images on localhost and private IPs, SVGs, favicons and known tracking pixels are never proxied.
+
+Build with `npm install && npm run build`, then load `dist/` with "Load unpacked". Run `npm test`
+for unit tests and `npm run test:e2e` for a headless Edge end-to-end test (Windows).
+
 ## How It Works?
 
 ![Workflow](https://raw.githubusercontent.com/ayastreb/bandwidth-hero/master/how-it-works.png)

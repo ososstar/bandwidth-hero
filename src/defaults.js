@@ -10,4 +10,7 @@ export default {
   compressionLevel: 40,
   proxyUrl: '',
   isWebpSupported: false,
+  // Manifest V3 can only remove a CSP header, not patch it. When enabled,
+  // documents are served without CSP so proxied images aren't blocked.
+  relaxCsp: true,
 }

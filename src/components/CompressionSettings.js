@@ -2,7 +2,7 @@ import React from 'react'
 import { Form, Input, Checkbox, Dropdown, Button } from 'semantic-ui-react'
 import defaults from '../defaults'
 
-export default ({ convertBw, compressionLevel, onConvertBwChange, onCompressionLevelChange, isWebpSupported }) => {
+export default ({ convertBw, compressionLevel, onConvertBwChange, onCompressionLevelChange, isWebpSupported, relaxCsp, onRelaxCspChange }) => {
   const compressionToText = (description, value) => {
     const extension = isWebpSupported ? 'WEBP' : 'JPG';
     return `${description} compression (${extension} ${value})`;
@@ -29,6 +29,13 @@ export default ({ convertBw, compressionLevel, onConvertBwChange, onCompressionL
           value={compressionLevel}
           onChange={onCompressionLevelChange}
           fluid
+        />
+      </div>
+      <div style={{ marginTop: '1em' }}>
+        <Checkbox
+          label="Show proxied images on strict sites (removes the page's Content-Security-Policy)"
+          checked={relaxCsp}
+          onChange={onRelaxCspChange}
         />
       </div>
       <div style={{ marginTop: '1em' }}>

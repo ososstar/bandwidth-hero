@@ -10,7 +10,9 @@ export default ({
   disabledOnChange,
   convertBwOnChange,
   isWebpSupported,
-  compressionLevelOnChange
+  compressionLevelOnChange,
+  relaxCsp,
+  relaxCspOnChange
 }) => {
   return (
     <Segment attached>
@@ -33,6 +35,8 @@ export default ({
             compressionLevel={compressionLevel}
             onConvertBwChange={convertBwOnChange}
             onCompressionLevelChange={compressionLevelOnChange}
+            relaxCsp={relaxCsp}
+            onRelaxCspChange={relaxCspOnChange}
           />
         </Accordion.Content>
       </Accordion>

@@ -16,7 +16,8 @@ export default class Popup extends React.Component {
       convertBw: props.convertBw,
       compressionLevel: props.compressionLevel,
       isWebpSupported: props.isWebpSupported,
-      proxyUrl: props.proxyUrl
+      proxyUrl: props.proxyUrl,
+      relaxCsp: props.relaxCsp
     }
     if(!chrome.storage.onChanged.hasListener(this.stateWasUpdatedFromBackground)){
         chrome.storage.onChanged.addListener(this.stateWasUpdatedFromBackground);
@@ -72,6 +73,15 @@ export default class Popup extends React.Component {
     )
   }
 
+  relaxCspWasChanged = () => {
+    this.setState(prevState => {
+        let relaxCsp = { relaxCsp: !prevState.relaxCsp }
+        chrome.storage.local.set(relaxCsp)
+        return relaxCsp
+      }
+    )
+  }
+
   compressionLevelWasChanged = (_, { value }) => {
     this.setState(() => {
         let compressionLvl = {compressionLevel: value }
@@ -110,6 +120,7 @@ export default class Popup extends React.Component {
                 disabledOnChange={this.disabledHostsWasChanged}
                 convertBwOnChange={this.convertBwWasChanged}
                 compressionLevelOnChange={this.compressionLevelWasChanged}
+                relaxCspOnChange={this.relaxCspWasChanged}
               />
             )}
           />
