@@ -83,4 +83,12 @@ describe('buildDynamicRules', () => {
     expect(re.test('https://a.b/c.png?bh-bypass=1')).toBe(true)
     expect(re.test('https://a.b/c.png?bh-bypass=10')).toBe(false)
   })
+
+  it('matches Firefox responsive images (imageset) when asked to', () => {
+    const imageTypes = ['image', 'imageset']
+    const rules = buildDynamicRules(base, imageTypes)
+    rules
+      .filter(rule => rule.id !== 2) // the CSP rule matches documents
+      .forEach(rule => expect(rule.condition.resourceTypes).toEqual(imageTypes))
+  })
 })

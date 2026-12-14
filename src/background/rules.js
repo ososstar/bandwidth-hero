@@ -45,14 +45,21 @@ export const TRACKING_PATTERNS = [
 // Formats the proxy can't improve on, and favicons which are already tiny.
 export const NOT_COMPRESSIBLE = '\\.(ico|svg)(\\?|$)|favicon'
 
-export default function buildDynamicRules(state) {
+/**
+ * Chromium tags every image request `image`. Firefox tags responsive images
+ * (srcset, <picture>) `imageset`, a type Chromium rejects, so the caller passes
+ * ['image', 'imageset'] on Firefox.
+ */
+export const IMAGE_TYPES = ['image']
+
+export default function buildDynamicRules(state, imageTypes = IMAGE_TYPES) {
   const rules = []
   const proxyUrl = (state.proxyUrl || '').trim()
 
   if (isProxying(state, proxyUrl)) {
-    rules.push(redirectRule(state, proxyUrl))
-    rules.push(allowProxyRule(proxyUrl))
-    rules.push(bypassRule())
+    rules.push(redirectRule(state, proxyUrl, imageTypes))
+    rules.push(allowProxyRule(proxyUrl, imageTypes))
+    rules.push(bypassRule(imageTypes))
 
     const allowPatterns = [PRIVATE_NETWORK_URL, NOT_COMPRESSIBLE, ...TRACKING_PATTERNS]
     allowPatterns.forEach((pattern, index) => {
@@ -60,7 +67,7 @@ export default function buildDynamicRules(state) {
         id: ALLOW_RULE_ID_START + index,
         priority: 2,
         action: { type: 'allow' },
-        condition: { regexFilter: pattern, resourceTypes: ['image'] }
+        condition: { regexFilter: pattern, resourceTypes: imageTypes }
       })
     })
 
@@ -83,7 +90,7 @@ export function isProxying(state, proxyUrl = (state.proxyUrl || '').trim()) {
   return hostOf(proxyUrl) !== null
 }
 
-function redirectRule(state, proxyUrl) {
+function redirectRule(state, proxyUrl, imageTypes) {
   const separator = proxyUrl.indexOf('?') === -1 ? '?' : '&'
   const parameters = [
     `jpeg=${state.isWebpSupported === false ? 1 : 0}`,
@@ -92,7 +99,7 @@ function redirectRule(state, proxyUrl) {
     'url=\\0'
   ].join('&')
 
-  const condition = { regexFilter: ANY_URL, resourceTypes: ['image'] }
+  const condition = { regexFilter: ANY_URL, resourceTypes: imageTypes }
   const disabledHosts = validHosts(state.disabledHosts)
   if (disabledHosts.length > 0) {
     condition.excludedInitiatorDomains = disabledHosts
@@ -114,14 +121,14 @@ function redirectRule(state, proxyUrl) {
  * The proxy's own URL must never be redirected again or the browser would loop
  * between the proxy and itself.
  */
-function allowProxyRule(proxyUrl) {
+function allowProxyRule(proxyUrl, imageTypes) {
   return {
     id: ALLOW_PROXY_RULE_ID,
     priority: 3,
     action: { type: 'allow' },
     condition: {
       regexFilter: '^' + escapeRegExp(proxyUrl),
-      resourceTypes: ['image']
+      resourceTypes: imageTypes
     }
   }
 }
@@ -133,12 +140,12 @@ function allowProxyRule(proxyUrl) {
  */
 export const BYPASS_URL = '[?&]bh-bypass=1(&|#|$)'
 
-function bypassRule() {
+function bypassRule(imageTypes) {
   return {
     id: BYPASS_RULE_ID,
     priority: 3,
     action: { type: 'allow' },
-    condition: { regexFilter: BYPASS_URL, resourceTypes: ['image'] }
+    condition: { regexFilter: BYPASS_URL, resourceTypes: imageTypes }
   }
 }
 

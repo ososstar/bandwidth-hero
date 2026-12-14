@@ -6,7 +6,8 @@ import { createRequire } from 'node:module'
 
 export const PORT = 18765
 
-export function createMockServer(paramsPath) {
+// `srcset: true` adds a responsive image, which Firefox requests as `imageset`.
+export function createMockServer(paramsPath, { srcset = false } = {}) {
   const params = createRequire(import.meta.url)(paramsPath)
   const redirect = createRequire(import.meta.url)(path.join(path.dirname(paramsPath), 'redirect.js'))
   const PNG = Buffer.from(
@@ -56,6 +57,7 @@ export function createMockServer(paramsPath) {
           src('/pixel.gif') +
           `<img src="http://127.0.0.1:${PORT}/local.png">` +
           src('/hotlink.png?sig=abc') +
+          (srcset ? `<img srcset="http://img.example:${PORT}/responsive.png?w=480 1x">` : '') +
           '<p id="done">ok</p>'
       )
     }

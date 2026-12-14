@@ -17,7 +17,7 @@ const ADDON_ID = manifest.browser_specific_settings.gecko.id
 // Pinning the internal UUID gives the extension a known moz-extension:// origin.
 const EXT_UUID = randomUUID()
 const EXT_ORIGIN = `moz-extension://${EXT_UUID}`
-const { server, log } = createMockServer(paramsPath)
+const { server, log } = createMockServer(paramsPath, { srcset: true })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-e2e-ff-'))
@@ -142,6 +142,7 @@ try {
     JSON.stringify(urls)
   )
   check('escaped path proxied', urls.includes(`http://img.example:${PORT}/a%20b.png`))
+  check('responsive (srcset) image proxied', urls.includes(`http://img.example:${PORT}/responsive.png?w=480`))
   check('settings forwarded', log.proxy.every(p => p.quality === 55 && p.grayscale === false && p.webp === true))
   check('svg not proxied', !urls.some(u => u.includes('.svg')) && log.img.includes('/logo.svg'))
   check('tracking pixel not proxied', !urls.some(u => u.includes('pixel')) && log.img.includes('/pixel.gif'))
@@ -150,7 +151,7 @@ try {
   check('proxy 302 fallback: original fetched', log.img.some(u => u.startsWith('/hotlink.png?sig=abc')), JSON.stringify(log.img))
   const proxied = () => log.proxy.filter(p => !p.url.includes('hotlink')).length
   check('private-network image not proxied', !urls.some(u => u.includes('127.0.0.1')) && log.img.includes('/local.png'))
-  check('proxied images rendered despite page CSP', imgs.filter(i => i.ok).length === 6, JSON.stringify(imgs))
+  check('proxied images rendered despite page CSP', imgs.filter(i => i.ok).length === 7, JSON.stringify(imgs))
 
   await sleep(1500)
   const stats = await bidi.evaluate(ext, 'chrome.storage.local.get("statistics").then(s => s.statistics)')
@@ -161,7 +162,7 @@ try {
   await bidi.send('network.setCacheBehavior', { cacheBehavior: 'bypass' })
   await bidi.send('browsingContext.navigate', { context: tab, url: `http://page.example:${PORT}/?back`, wait: 'complete' })
   await sleep(2000)
-  check('second load proxied again', proxied() === 2, JSON.stringify(log.proxy.map(p => p.url)))
+  check('second load proxied again', proxied() === 3, JSON.stringify(log.proxy.map(p => p.url)))
 
   // Disabling must remove the redirect.
   log.proxy.length = 0

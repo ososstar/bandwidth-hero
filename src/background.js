@@ -1,6 +1,6 @@
 import './update'
 import defaultState from './defaults'
-import buildDynamicRules from './background/rules'
+import buildDynamicRules, { IMAGE_TYPES } from './background/rules'
 import getHeaderValue from './background/getHeaderIntValue'
 import { hasHostAccess } from './utils/hostAccess'
 
@@ -9,6 +9,9 @@ const PUBLIC_PROXY = /compressor\.bandwidth-hero\.com/i
 const ICON_ENABLED = 'assets/icon-128.png'
 const ICON_DISABLED = 'assets/icon-128-disabled.png'
 const STATISTICS_DELAY = 1000
+// Firefox reports srcset/<picture> images as `imageset`; Chromium rejects it.
+const IS_FIREFOX = self.location.protocol === 'moz-extension:'
+const IMAGE_REQUEST_TYPES = IS_FIREFOX ? [...IMAGE_TYPES, 'imageset'] : IMAGE_TYPES
 
 /**
  * The service worker is shut down when idle, so settings live in storage and
@@ -46,7 +49,10 @@ function syncRules() {
     // Read storage directly: the cached state may predate the change that
     // triggered this sync.
     const storedState = await chrome.storage.local.get(null)
-    const rules = buildDynamicRules({ ...defaultState, ...storedState, isWebpSupported: true })
+    const rules = buildDynamicRules(
+      { ...defaultState, ...storedState, isWebpSupported: true },
+      IMAGE_REQUEST_TYPES
+    )
 
     try {
       const currentRules = await chrome.declarativeNetRequest.getDynamicRules()
@@ -133,7 +139,7 @@ chrome.webRequest.onCompleted.addListener(
 
     recordStatistics(bytesProcessed, bytesSaved)
   },
-  { urls: ['<all_urls>'], types: ['image', 'xmlhttprequest'] },
+  { urls: ['<all_urls>'], types: [...IMAGE_REQUEST_TYPES, 'xmlhttprequest'] },
   ['responseHeaders']
 )
 
