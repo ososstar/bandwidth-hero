@@ -2,7 +2,7 @@
  * Firefox treats MV3 host permissions as optional: the user can switch them
  * off in about:addons, and older releases didn't grant them at install. Without
  * them the declarativeNetRequest redirect and CSP rules match nothing. Chromium
- * always grants them, so these resolve to true there.
+ * grants them at install, but users can limit site access there too.
  */
 const ALL_SITES = { origins: ['<all_urls>'] }
 
