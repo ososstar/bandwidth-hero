@@ -2,6 +2,7 @@ import './update'
 import defaultState from './defaults'
 import buildDynamicRules from './background/rules'
 import getHeaderValue from './background/getHeaderIntValue'
+import { hasHostAccess } from './utils/hostAccess'
 
 const RULE_KEYS = ['enabled', 'proxyUrl', 'convertBw', 'compressionLevel', 'disabledHosts', 'relaxCsp']
 const PUBLIC_PROXY = /compressor\.bandwidth-hero\.com/i
@@ -103,7 +104,9 @@ function recordStatistics(bytesProcessed, bytesSaved) {
 async function openSetupIfNeeded() {
   const state = await getState()
   if (!state.enabled) return
-  if (state.proxyUrl === '') {
+  // Firefox can install an MV3 extension without its host permissions, and
+  // then every request rule silently does nothing. The setup page asks for it.
+  if (state.proxyUrl === '' || !(await hasHostAccess())) {
     chrome.tabs.create({ url: 'setup.html' })
   }
 }

@@ -6,10 +6,12 @@ import {
   Message,
   Icon,
   Input,
-  Accordion
+  Accordion,
+  Button
 } from 'semantic-ui-react'
 import Header from '../components/Header'
 import axios from 'axios'
+import { hasHostAccess, requestHostAccess } from '../utils/hostAccess'
 
 export default class Setup extends React.Component {
   constructor(props) {
@@ -17,8 +19,22 @@ export default class Setup extends React.Component {
     this.state = {
       proxyUrl: props.proxyUrl,
       isLoading: false,
-      isValid: true
+      isValid: true,
+      hasHostAccess: true
     }
+  }
+
+  componentDidMount() {
+    hasHostAccess().then(hasHostAccess => this.setState({ hasHostAccess }))
+  }
+
+  grantHostAccess = () => {
+    // Must run straight from the click: browsers only show the prompt for a
+    // user gesture.
+    requestHostAccess().then(hasHostAccess => {
+      this.setState({ hasHostAccess })
+      if (hasHostAccess && this.state.proxyUrl) this.validateUrl()
+    })
   }
 
   proxyUrlOnChange = (_, { value }) => {
@@ -78,6 +94,23 @@ export default class Setup extends React.Component {
               </p>
             </Message.Content>
           </Message>
+
+          {!this.state.hasHostAccess && (
+            <Message icon error>
+              <Icon name="lock" />
+              <Message.Content>
+                <Message.Header>Access to websites is turned off</Message.Header>
+                <p>
+                  Bandwidth Hero needs access to all websites to send their
+                  images to your compression service. Without it, nothing is
+                  compressed.
+                </p>
+                <Button primary onClick={this.grantHostAccess}>
+                  Allow access to all websites
+                </Button>
+              </Message.Content>
+            </Message>
+          )}
 
           <h3>Data Compression Service</h3>
           {this.state.proxyUrl.length > 0 &&

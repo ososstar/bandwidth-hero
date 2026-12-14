@@ -3,8 +3,11 @@ const webpack = require('webpack')
 const MiniCssExtractPlugin = require('mini-css-extract-plugin')
 const HtmlWebpackPlugin = require('html-webpack-plugin')
 const CopyWebpackPlugin = require('copy-webpack-plugin')
+const firefoxManifest = require('./build/firefoxManifest')
 
 module.exports = env => {
+// `--env.TARGET=firefox` builds the Firefox flavour into dist-firefox/.
+const isFirefox = env.TARGET === 'firefox'
 
 return{
   mode: env.NODE_ENV,
@@ -15,7 +18,7 @@ return{
     background: './src/background.js'
   },
   output: {
-    path: path.resolve(__dirname, 'dist'),
+    path: path.resolve(__dirname, isFirefox ? 'dist-firefox' : 'dist'),
     filename: '[name].bundle.js',
     // The background bundle runs inside a service worker, where `window` is
     // not defined.
@@ -88,7 +91,13 @@ return{
     }),
     // copy extension manifest and icons
     new CopyWebpackPlugin([
-      { from: './src/manifest.json' },
+      {
+        from: './src/manifest.json',
+        transform: content =>
+          isFirefox
+            ? JSON.stringify(firefoxManifest(JSON.parse(content)), null, 2) + '\n'
+            : content
+      },
       { context: './src/assets', from: 'icon-**', to: 'assets' }
     ])
   ],

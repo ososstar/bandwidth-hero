@@ -24,6 +24,30 @@ what the compression service has to accept:
 Build with `npm install && npm run build`, then load `dist/` with "Load unpacked". Run `npm test`
 for unit tests and `npm run test:e2e` for a headless Edge end-to-end test (Windows).
 
+### Firefox
+
+The same code builds for Firefox 140+, which runs the background script as an event page instead
+of a service worker. `build/firefoxManifest.js` derives the Firefox manifest from
+`src/manifest.json` (add-on ID `bandwidth-hero-mv3@ososstar.github.io`).
+
+```
+npm run build:firefox      # -> dist-firefox/
+npm run test:e2e:firefox   # headless Firefox over WebDriver BiDi (Windows)
+npm run package:firefox    # unsigned zip in web-ext-artifacts/
+npm run sign:firefox       # signed .xpi in web-ext-artifacts/ (needs AMO API keys, see below)
+```
+
+Release Firefox only keeps signed add-ons. `sign:firefox` uses AMO's unlisted channel: Mozilla
+signs the add-on automatically but doesn't list it in the store. Create an API key at
+https://addons.mozilla.org/developers/addon/api/key/ and pass it as the `WEB_EXT_API_KEY` and
+`WEB_EXT_API_SECRET` environment variables. Each signed upload needs a new `version` in
+`src/manifest.json`. To try it without signing, load `dist-firefox/manifest.json` from
+`about:debugging#/runtime/this-firefox` > "Load Temporary Add-on". The add-on is removed when
+Firefox restarts.
+
+Firefox lets users turn off an MV3 add-on's site access. Without it the request rules do nothing,
+so the setup page then shows an "Allow access to all websites" button.
+
 ## How It Works?
 
 ![Workflow](https://raw.githubusercontent.com/ayastreb/bandwidth-hero/master/how-it-works.png)

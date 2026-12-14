@@ -2,72 +2,17 @@
 // Usage: node test/e2e.mjs <extensionDir> <proxy-patch/params.js>  (Windows + Microsoft Edge)
 // Runs Edge headless with a throwaway profile, a local mock page/image host and
 // a mock proxy built on proxy-patch/, then kills Edge and deletes the profile.
-import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { createRequire } from 'node:module'
+import { PORT, createMockServer } from './e2e-server.mjs'
 
 const [extDir, paramsPath] = process.argv.slice(2).map(p => path.resolve(p))
-const params = createRequire(import.meta.url)(paramsPath)
-const redirect = createRequire(import.meta.url)(path.join(path.dirname(paramsPath), 'redirect.js'))
-const PORT = 18765
 const CDP = 9445
 const EDGE = process.env.EDGE_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-  'base64'
-)
-const log = { img: [], proxy: [] }
+const { server, log } = createMockServer(paramsPath)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-
-const server = http.createServer((req, res) => {
-  const host = (req.headers.host || '').split(':')[0]
-  if (host === 'proxy.example') {
-    const r = { originalUrl: req.url, params: {} }
-    params(r, res, () => {
-      log.proxy.push(r.params)
-      if (r.params.url.includes('hotlink')) {
-        // Stock proxy fallback when it can't fetch/compress: redirect.js
-        // Express-like shim around the real proxy-patch/redirect.js
-        res.status = code => ((res.statusCode = code), res)
-        return redirect(r, res)
-      }
-      res.writeHead(200, {
-        'content-type': 'image/png',
-        'x-original-size': '1000',
-        'x-bytes-saved': '700',
-        'access-control-allow-origin': '*'
-      })
-      res.end(PNG)
-    })
-    return
-  }
-  if (host === 'img.example' || (host === '127.0.0.1' && req.url.endsWith('.png'))) {
-    log.img.push(req.url)
-    res.writeHead(200, { 'content-type': req.url.includes('.svg') ? 'image/svg+xml' : 'image/png' })
-    return res.end(req.url.includes('.svg') ? '<svg xmlns="http://www.w3.org/2000/svg"/>' : PNG)
-  }
-  if (host === 'page.example') {
-    res.writeHead(200, {
-      'content-type': 'text/html',
-      'content-security-policy': "img-src 'self' http://img.example:" + PORT
-    })
-    const src = p => `<img src="http://img.example:${PORT}${p}">`
-    return res.end(
-      '<!doctype html><title>t</title>' +
-        src('/photo.png?w=800&h=600&l=5') +
-        src('/a%20b.png') +
-        src('/logo.svg') +
-        src('/pixel.gif') +
-        `<img src="http://127.0.0.1:${PORT}/local.png">` +
-        src('/hotlink.png?sig=abc') +
-        '<p id="done">ok</p>'
-    )
-  }
-  res.writeHead(404).end()
-})
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-e2e-'))
 let edge

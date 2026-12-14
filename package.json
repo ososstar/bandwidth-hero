@@ -7,9 +7,13 @@
   "license": "MIT",
   "scripts": {
     "build": "cross-env NODE_OPTIONS=--openssl-legacy-provider NODE_ENV=production webpack --env.NODE_ENV=production -p",
+    "build:firefox": "cross-env NODE_OPTIONS=--openssl-legacy-provider NODE_ENV=production webpack --env.NODE_ENV=production --env.TARGET=firefox -p",
     "watch": "cross-env NODE_OPTIONS=--openssl-legacy-provider NODE_ENV=development webpack --env.NODE_ENV=none --watch",
     "test": "cross-env NODE_ENV=test jest",
-    "test:e2e": "node test/e2e.mjs dist proxy-patch/params.js"
+    "test:e2e": "node test/e2e.mjs dist proxy-patch/params.js",
+    "test:e2e:firefox": "node test/e2e-firefox.mjs dist-firefox proxy-patch/params.js",
+    "package:firefox": "web-ext build -s dist-firefox -a web-ext-artifacts -o",
+    "sign:firefox": "web-ext sign -s dist-firefox -a web-ext-artifacts --channel=unlisted"
   },
   "dependencies": {
     "@babel/runtime": "^7.3.4",
@@ -42,6 +46,7 @@
     "mini-css-extract-plugin": "^0.5.0",
     "react-test-renderer": "^16.8.4",
     "style-loader": "^0.23.1",
+    "web-ext": "^10.10.0",
     "webpack": "^4.29.6",
     "webpack-cli": "^3.3.0"
   },
