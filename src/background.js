@@ -9,8 +9,9 @@ import {
 } from './background/fallback'
 import getHeaderValue from './background/getHeaderIntValue'
 import { hasHostAccess } from './utils/hostAccess'
+import { matchingRule } from './utils/siteRules'
 
-const RULE_KEYS = ['enabled', 'proxyUrl', 'convertBw', 'compressionLevel', 'disabledHosts', 'relaxCsp']
+const RULE_KEYS = ['enabled', 'proxyUrl', 'convertBw', 'compressionLevel', 'relaxCsp', 'siteRules']
 const PUBLIC_PROXY = /compressor\.bandwidth-hero\.com/i
 const ICON_ENABLED = 'assets/icon-128.png'
 const ICON_DISABLED = 'assets/icon-128-disabled.png'
@@ -79,12 +80,21 @@ function syncRules() {
 /**
  * Browser and extension pages never have their images compressed. Images
  * hosted on localhost or a private network are excluded by a request rule.
+ * Site rules can disable compression for specific hosts or entire domains.
  */
 function isDisabledPage(url, state) {
   if (!/^https?:/i.test(url || '')) return true
 
   const hostname = hostOf(url)
-  return hostname !== null && state.disabledHosts.includes(hostname)
+  if (hostname === null) return false
+
+  // Check if siteRules has a match
+  if (state.siteRules && Array.isArray(state.siteRules)) {
+    const matched = matchingRule(url, state.siteRules)
+    if (matched) return true
+  }
+
+  return false
 }
 
 async function refreshIcon(tabId) {

@@ -1,0 +1,556 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`SiteRulesList renders empty list correctly 1`] = `
+<div>
+  <form
+    className="ui form"
+    onSubmit={[Function]}
+  >
+    <div
+      className="field"
+    >
+      <label>
+        Add Site Rule
+      </label>
+      <div
+        className="ui fluid input"
+      >
+        <input
+          onChange={[Function]}
+          onKeyPress={[Function]}
+          placeholder="Enter hostname or URL (e.g., example.com)"
+          type="text"
+          value=""
+        />
+      </div>
+    </div>
+    <div
+      className="inline field"
+    >
+      <label>
+        Scope:
+      </label>
+      <div
+        aria-expanded={false}
+        className="ui selection dropdown"
+        onBlur={[Function]}
+        onChange={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onMouseDown={[Function]}
+        role="listbox"
+        tabIndex={0}
+      >
+        <div
+          aria-live="polite"
+          className="text"
+          role="alert"
+        >
+          Host only
+        </div>
+        <i
+          aria-hidden="true"
+          className="dropdown icon"
+          onClick={[Function]}
+        />
+        <div
+          className="menu transition"
+        >
+          <div
+            aria-checked={true}
+            aria-selected={true}
+            className="active selected item"
+            onClick={[Function]}
+            role="option"
+            style={
+              Object {
+                "pointerEvents": "all",
+              }
+            }
+          >
+            <span
+              className="text"
+            >
+              Host only
+            </span>
+          </div>
+          <div
+            aria-checked={false}
+            aria-selected={false}
+            className="item"
+            onClick={[Function]}
+            role="option"
+            style={
+              Object {
+                "pointerEvents": "all",
+              }
+            }
+          >
+            <span
+              className="text"
+            >
+              Domain + subdomains
+            </span>
+          </div>
+        </div>
+      </div>
+      <button
+        className="ui primary disabled button"
+        disabled={true}
+        onClick={[Function]}
+        role="button"
+        tabIndex={-1}
+      >
+        Add
+      </button>
+    </div>
+    <div
+      className="field"
+    >
+      <label>
+        Filter:
+      </label>
+      <div
+        className="ui fluid input"
+      >
+        <input
+          onChange={[Function]}
+          placeholder="Filter rules..."
+          type="text"
+          value=""
+        />
+      </div>
+    </div>
+  </form>
+  <table
+    className="ui very basic compact table"
+  >
+    <thead
+      className=""
+    >
+      <tr
+        className=""
+      >
+        <th
+          className=""
+        >
+          Value
+        </th>
+        <th
+          className=""
+        >
+          Scope
+        </th>
+        <th
+          className=""
+        >
+          Actions
+        </th>
+      </tr>
+    </thead>
+    <tbody
+      className=""
+    >
+      <tr
+        className=""
+      >
+        <td
+          className="center aligned"
+          colSpan="3"
+        >
+          No rules added yet
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+`;
+
+exports[`SiteRulesList renders list with rules 1`] = `
+<div>
+  <form
+    className="ui form"
+    onSubmit={[Function]}
+  >
+    <div
+      className="field"
+    >
+      <label>
+        Add Site Rule
+      </label>
+      <div
+        className="ui fluid input"
+      >
+        <input
+          onChange={[Function]}
+          onKeyPress={[Function]}
+          placeholder="Enter hostname or URL (e.g., example.com)"
+          type="text"
+          value=""
+        />
+      </div>
+    </div>
+    <div
+      className="inline field"
+    >
+      <label>
+        Scope:
+      </label>
+      <div
+        aria-expanded={false}
+        className="ui selection dropdown"
+        onBlur={[Function]}
+        onChange={[Function]}
+        onClick={[Function]}
+        onFocus={[Function]}
+        onMouseDown={[Function]}
+        role="listbox"
+        tabIndex={0}
+      >
+        <div
+          aria-live="polite"
+          className="text"
+          role="alert"
+        >
+          Host only
+        </div>
+        <i
+          aria-hidden="true"
+          className="dropdown icon"
+          onClick={[Function]}
+        />
+        <div
+          className="menu transition"
+        >
+          <div
+            aria-checked={true}
+            aria-selected={true}
+            className="active selected item"
+            onClick={[Function]}
+            role="option"
+            style={
+              Object {
+                "pointerEvents": "all",
+              }
+            }
+          >
+            <span
+              className="text"
+            >
+              Host only
+            </span>
+          </div>
+          <div
+            aria-checked={false}
+            aria-selected={false}
+            className="item"
+            onClick={[Function]}
+            role="option"
+            style={
+              Object {
+                "pointerEvents": "all",
+              }
+            }
+          >
+            <span
+              className="text"
+            >
+              Domain + subdomains
+            </span>
+          </div>
+        </div>
+      </div>
+      <button
+        className="ui primary disabled button"
+        disabled={true}
+        onClick={[Function]}
+        role="button"
+        tabIndex={-1}
+      >
+        Add
+      </button>
+    </div>
+    <div
+      className="field"
+    >
+      <label>
+        Filter:
+      </label>
+      <div
+        className="ui fluid input"
+      >
+        <input
+          onChange={[Function]}
+          placeholder="Filter rules..."
+          type="text"
+          value=""
+        />
+      </div>
+    </div>
+  </form>
+  <table
+    className="ui very basic compact table"
+  >
+    <thead
+      className=""
+    >
+      <tr
+        className=""
+      >
+        <th
+          className=""
+        >
+          Value
+        </th>
+        <th
+          className=""
+        >
+          Scope
+        </th>
+        <th
+          className=""
+        >
+          Actions
+        </th>
+      </tr>
+    </thead>
+    <tbody
+      className=""
+    >
+      <tr
+        className=""
+      >
+        <td
+          className=""
+        >
+          example.com
+        </td>
+        <td
+          className=""
+        >
+          <div
+            className="ui blue tiny label"
+            onClick={[Function]}
+          >
+            Domain
+          </div>
+        </td>
+        <td
+          className=""
+        >
+          <button
+            className="ui tiny basic icon negative button"
+            onClick={[Function]}
+            role="button"
+          >
+            <i
+              aria-hidden="true"
+              className="delete icon"
+            />
+          </button>
+        </td>
+      </tr>
+      <tr
+        className=""
+      >
+        <td
+          className=""
+        >
+          google.com
+        </td>
+        <td
+          className=""
+        >
+          <div
+            className="ui green tiny label"
+            onClick={[Function]}
+          >
+            Host
+          </div>
+        </td>
+        <td
+          className=""
+        >
+          <button
+            className="ui tiny basic icon negative button"
+            onClick={[Function]}
+            role="button"
+          >
+            <i
+              aria-hidden="true"
+              className="delete icon"
+            />
+          </button>
+        </td>
+      </tr>
+      <tr
+        className=""
+      >
+        <td
+          className=""
+        >
+          news.bbc.co.uk
+        </td>
+        <td
+          className=""
+        >
+          <div
+            className="ui green tiny label"
+            onClick={[Function]}
+          >
+            Host
+          </div>
+        </td>
+        <td
+          className=""
+        >
+          <button
+            className="ui tiny basic icon negative button"
+            onClick={[Function]}
+            role="button"
+          >
+            <i
+              aria-hidden="true"
+              className="delete icon"
+            />
+          </button>
+        </td>
+      </tr>
+      <tr
+        className=""
+      >
+        <td
+          className=""
+        >
+          bbc.co.uk
+        </td>
+        <td
+          className=""
+        >
+          <div
+            className="ui blue tiny label"
+            onClick={[Function]}
+          >
+            Domain
+          </div>
+        </td>
+        <td
+          className=""
+        >
+          <button
+            className="ui tiny basic icon negative button"
+            onClick={[Function]}
+            role="button"
+          >
+            <i
+              aria-hidden="true"
+              className="delete icon"
+            />
+          </button>
+        </td>
+      </tr>
+      <tr
+        className=""
+      >
+        <td
+          className=""
+        >
+          github.com
+        </td>
+        <td
+          className=""
+        >
+          <div
+            className="ui blue tiny label"
+            onClick={[Function]}
+          >
+            Domain
+          </div>
+        </td>
+        <td
+          className=""
+        >
+          <button
+            className="ui tiny basic icon negative button"
+            onClick={[Function]}
+            role="button"
+          >
+            <i
+              aria-hidden="true"
+              className="delete icon"
+            />
+          </button>
+        </td>
+      </tr>
+      <tr
+        className=""
+      >
+        <td
+          className=""
+        >
+          api.github.com
+        </td>
+        <td
+          className=""
+        >
+          <div
+            className="ui green tiny label"
+            onClick={[Function]}
+          >
+            Host
+          </div>
+        </td>
+        <td
+          className=""
+        >
+          <button
+            className="ui tiny basic icon negative button"
+            onClick={[Function]}
+            role="button"
+          >
+            <i
+              aria-hidden="true"
+              className="delete icon"
+            />
+          </button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  <div
+    className="ui mini basic buttons"
+  >
+    <button
+      className="ui icon disabled button"
+      disabled={true}
+      onClick={[Function]}
+      role="button"
+      tabIndex={-1}
+    >
+      <i
+        aria-hidden="true"
+        className="chevron left icon"
+      />
+    </button>
+    <button
+      className="ui disabled button"
+      disabled={true}
+      onClick={[Function]}
+      role="button"
+      tabIndex={-1}
+    >
+      1 / 3
+    </button>
+    <button
+      className="ui icon button"
+      onClick={[Function]}
+      role="button"
+    >
+      <i
+        aria-hidden="true"
+        className="chevron right icon"
+      />
+    </button>
+  </div>
+</div>
+`;

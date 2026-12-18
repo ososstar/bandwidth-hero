@@ -21,6 +21,7 @@
     "is-image": "^3.0.0",
     "netmask": "^1.0.6",
     "pretty-bytes": "^4.0.2",
+    "psl": "^1.15.0",
     "react": "^16.8.4",
     "react-dom": "^16.8.4",
     "react-router-dom": "^5.0.0",

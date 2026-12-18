@@ -6,6 +6,7 @@
  * failures for one original host disable proxying for that host for the rest
  * of the browser session.
  */
+import { matchingRule } from '../utils/siteRules'
 import {
   isProxying,
   PRIVATE_NETWORK_URL,
@@ -85,31 +86,6 @@ export function hostOf(url) {
 }
 
 /**
- * DNR excludedRequestDomains/initiatorDomains match a domain and its
- * subdomains, so a disabled host covers its parent domain too.
- */
-export function isHostDisabled(host, disabledHosts) {
-  if (!host || !Array.isArray(disabledHosts)) return false
-  const normalizedHost = normalizeHost(host)
-  if (!normalizedHost) return false
-
-  return disabledHosts.some(entry => {
-    if (typeof entry !== 'string') return false
-    const domain = normalizeHost(entry)
-    if (!domain) return false
-    return normalizedHost === domain || normalizedHost.endsWith('.' + domain)
-  })
-}
-
-function normalizeHost(host) {
-  return String(host)
-    .trim()
-    .toLowerCase()
-    .replace(/^\.+/, '')
-    .replace(/\.+$/, '')
-}
-
-/**
  * Pure version of the request-rule decision: would DNR have redirected this
  * image URL to the proxy in this state?
  */
@@ -126,12 +102,10 @@ export function wouldBeProxied(state, url, pageUrl) {
   // The proxy's own requests are always allowed by a dynamic rule.
   if (url.indexOf(proxyUrl) === 0) return false
 
-  const imageHost = hostOf(url)
-  if (!imageHost) return false
-  if (isHostDisabled(imageHost, state.disabledHosts)) return false
-
-  const pageHost = hostOf(pageUrl)
-  if (pageHost && isHostDisabled(pageHost, state.disabledHosts)) return false
+  if (!hostOf(url)) return false
+  // Same host/domain matching as the popup and the DNR rules.
+  if (matchingRule(url, state.siteRules)) return false
+  if (pageUrl && matchingRule(pageUrl, state.siteRules)) return false
 
   return true
 }

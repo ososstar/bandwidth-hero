@@ -5,6 +5,7 @@ import Home from '../components/Home'
 import Footer from '../components/Footer'
 import parseUrl from '../utils/parseUrl'
 import defaults from '../defaults'
+import { addRule, removeRule } from '../utils/siteRules'
 
 export default class Popup extends React.Component {
   constructor(props) {
@@ -12,7 +13,8 @@ export default class Popup extends React.Component {
     this.state = {
       enabled: props.enabled,
       statistics: props.statistics,
-      disabledHosts: props.disabledHosts,
+      siteRules: props.siteRules || [],
+      disabledHosts: props.disabledHosts || [],
       convertBw: props.convertBw,
       compressionLevel: props.compressionLevel,
       isWebpSupported: props.isWebpSupported,
@@ -35,31 +37,57 @@ export default class Popup extends React.Component {
 
   siteWasDisabled = () => {
     const { hostname } = parseUrl(this.props.currentUrl)
+    if (!hostname) return
+    
+    const lowerHostname = hostname.toLowerCase()
     this.setState(
       prevState => {
-          let disabledHosts = {disabledHosts: prevState.disabledHosts.concat(hostname)}
-          chrome.storage.local.set(disabledHosts)
-          return disabledHosts
+        const newRules = addRule(prevState.siteRules, lowerHostname, 'host')
+        const siteRules = { siteRules: newRules }
+        chrome.storage.local.set(siteRules)
+        return siteRules
       }
     )
   }
 
   siteWasEnabled = () => {
     const { hostname } = parseUrl(this.props.currentUrl)
+    if (!hostname) return
+    
+    const lowerHostname = hostname.toLowerCase()
     this.setState(
       prevState => {
-        let disabledHosts = {disabledHosts: prevState.disabledHosts.filter(site => site !== hostname)}
-        chrome.storage.local.set(disabledHosts)
-        return disabledHosts
+        const newRules = removeRule(prevState.siteRules, lowerHostname, 'host')
+        const siteRules = { siteRules: newRules }
+        chrome.storage.local.set(siteRules)
+        return siteRules
       }
     )
   }
 
-  disabledHostsWasChanged = (_, { value }) => {
-    this.setState(() => {
-        let disabledHosts = { disabledHosts: value.split('\n') }
-        chrome.storage.local.set(disabledHosts)
-        return disabledHosts
+  handleSiteRuleAdd = (value, scope, removeExisting = false) => {
+    this.setState(
+      prevState => {
+        let newRules = prevState.siteRules
+        
+        // If removeExisting is true, first try to remove any matching rule
+        if (removeExisting) {
+          newRules = removeRule(newRules, value, scope)
+        }
+        
+        const siteRules = { siteRules: addRule(newRules, value, scope) }
+        chrome.storage.local.set(siteRules)
+        return siteRules
+      }
+    )
+  }
+
+  handleSiteRuleRemove = (value, scope) => {
+    this.setState(
+      prevState => {
+        const siteRules = { siteRules: removeRule(prevState.siteRules, value, scope) }
+        chrome.storage.local.set(siteRules)
+        return siteRules
       }
     )
   }
@@ -117,7 +145,8 @@ export default class Popup extends React.Component {
                 currentUrl={this.props.currentUrl}
                 onSiteDisable={this.siteWasDisabled}
                 onSiteEnable={this.siteWasEnabled}
-                disabledOnChange={this.disabledHostsWasChanged}
+                onSiteRuleAdd={this.handleSiteRuleAdd}
+                onSiteRuleRemove={this.handleSiteRuleRemove}
                 convertBwOnChange={this.convertBwWasChanged}
                 compressionLevelOnChange={this.compressionLevelWasChanged}
                 relaxCspOnChange={this.relaxCspWasChanged}

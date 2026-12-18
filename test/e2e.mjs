@@ -187,9 +187,37 @@ try {
   })`)
   check('badge reset on navigation', badgeAfter === '' || badgeAfter === '0', JSON.stringify(badgeAfter))
 
+  // Test site rules: domain rule for 'example' should disable compression for all .example hosts
+  log.proxy.length = 0
+  log.img.length = 0
+  await bg.evaluate('chrome.storage.local.set({ siteRules: [{ value: "example", scope: "domain", added: Date.now() }] })')
+  await sleep(1000)
+  await tab.send('Page.navigate', { url: `http://page.example:${PORT}/?domain-rule` })
+  await sleep(3000)
+  const domainRuleProxied = log.proxy.filter(p => !p.url.includes('hotlink')).length
+  check('site rules: domain rule for example disables compression on subdomains', domainRuleProxied === 0, `${domainRuleProxied} images proxied, expected 0`)
+
+  // Host rules match one exact hostname: a rule for a sibling host leaves
+  // img.example compressed, a rule for img.example itself stops it.
+  log.proxy.length = 0
+  await bg.evaluate('chrome.storage.local.set({ siteRules: [{ value: "other.example", scope: "host", added: Date.now() }] })')
+  await sleep(1000)
+  await tab.send('Page.navigate', { url: `http://page.example:${PORT}/?host-rule-sibling` })
+  await sleep(3000)
+  const siblingProxied = log.proxy.filter(p => p.url.includes('img.example')).length
+  check('site rules: host rule for a sibling host keeps img.example compressed', siblingProxied > 0, `${siblingProxied} img.example images proxied, expected >0`)
+
+  log.proxy.length = 0
+  await bg.evaluate('chrome.storage.local.set({ siteRules: [{ value: "img.example", scope: "host", added: Date.now() }] })')
+  await sleep(1000)
+  await tab.send('Page.navigate', { url: `http://page.example:${PORT}/?host-rule` })
+  await sleep(3000)
+  const hostProxied = log.proxy.filter(p => p.url.includes('img.example')).length
+  check('site rules: host rule for img.example stops its images being proxied', hostProxied === 0, `${hostProxied} img.example images proxied, expected 0`)
+
   // Disabling must remove the redirect.
   log.proxy.length = 0
-  await bg.evaluate('chrome.storage.local.set({ enabled: false })')
+  await bg.evaluate('chrome.storage.local.set({ enabled: false, siteRules: [] })')
   await sleep(1000)
   await tab.send('Page.navigate', { url: `http://page.example:${PORT}/?again` })
   await sleep(2500)

@@ -6,7 +6,6 @@ exports[`renders settings accordion correctly 1`] = `
 >
   <div
     className="ui accordion"
-    exclusive={true}
   >
     <div
       className="title"
@@ -16,34 +15,174 @@ exports[`renders settings accordion correctly 1`] = `
         aria-hidden="true"
         className="dropdown icon"
       />
-      Manage disabled sites
+      Manage site rules
     </div>
     <div
       className="content"
     >
-      <form
-        action={undefined}
-        className="ui form"
-        onSubmit={[Function]}
-      >
-        <div
-          className="field"
+      <div>
+        <form
+          className="ui form"
+          onSubmit={[Function]}
         >
-          <textarea
-            disabled={undefined}
-            onChange={[Function]}
-            required={undefined}
-            rows={4}
-            style={
-              Object {
-                "resize": "",
-              }
-            }
-            type={undefined}
-            value=""
-          />
-        </div>
-      </form>
+          <div
+            className="field"
+          >
+            <label>
+              Add Site Rule
+            </label>
+            <div
+              className="ui fluid input"
+            >
+              <input
+                onChange={[Function]}
+                onKeyPress={[Function]}
+                placeholder="Enter hostname or URL (e.g., example.com)"
+                type="text"
+                value=""
+              />
+            </div>
+          </div>
+          <div
+            className="inline field"
+          >
+            <label>
+              Scope:
+            </label>
+            <div
+              aria-expanded={false}
+              className="ui selection dropdown"
+              onBlur={[Function]}
+              onChange={[Function]}
+              onClick={[Function]}
+              onFocus={[Function]}
+              onMouseDown={[Function]}
+              role="listbox"
+              tabIndex={0}
+            >
+              <div
+                aria-live="polite"
+                className="text"
+                role="alert"
+              >
+                Host only
+              </div>
+              <i
+                aria-hidden="true"
+                className="dropdown icon"
+                onClick={[Function]}
+              />
+              <div
+                className="menu transition"
+              >
+                <div
+                  aria-checked={true}
+                  aria-selected={true}
+                  className="active selected item"
+                  onClick={[Function]}
+                  role="option"
+                  style={
+                    Object {
+                      "pointerEvents": "all",
+                    }
+                  }
+                >
+                  <span
+                    className="text"
+                  >
+                    Host only
+                  </span>
+                </div>
+                <div
+                  aria-checked={false}
+                  aria-selected={false}
+                  className="item"
+                  onClick={[Function]}
+                  role="option"
+                  style={
+                    Object {
+                      "pointerEvents": "all",
+                    }
+                  }
+                >
+                  <span
+                    className="text"
+                  >
+                    Domain + subdomains
+                  </span>
+                </div>
+              </div>
+            </div>
+            <button
+              className="ui primary disabled button"
+              disabled={true}
+              onClick={[Function]}
+              role="button"
+              tabIndex={-1}
+            >
+              Add
+            </button>
+          </div>
+          <div
+            className="field"
+          >
+            <label>
+              Filter:
+            </label>
+            <div
+              className="ui fluid input"
+            >
+              <input
+                onChange={[Function]}
+                placeholder="Filter rules..."
+                type="text"
+                value=""
+              />
+            </div>
+          </div>
+        </form>
+        <table
+          className="ui very basic compact table"
+        >
+          <thead
+            className=""
+          >
+            <tr
+              className=""
+            >
+              <th
+                className=""
+              >
+                Value
+              </th>
+              <th
+                className=""
+              >
+                Scope
+              </th>
+              <th
+                className=""
+              >
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody
+            className=""
+          >
+            <tr
+              className=""
+            >
+              <td
+                className="center aligned"
+                colSpan="3"
+              >
+                No rules added yet
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
     <div
       className="title"
@@ -58,34 +197,178 @@ exports[`renders settings accordion correctly 1`] = `
     <div
       className="content"
     >
-      <div
-        className="ui fluid action labeled input"
-      >
-        <div
-          className="ui label label"
-          onClick={[Function]}
-        >
-          URL
+      <div>
+        <div>
+          <div
+            className="ui checked checkbox"
+            onChange={[Function]}
+            onClick={[Function]}
+            onMouseDown={[Function]}
+          >
+            <input
+              checked={true}
+              className="hidden"
+              readOnly={true}
+              tabIndex={0}
+              type="checkbox"
+            />
+            <label>
+              Convert to black & white
+            </label>
+          </div>
         </div>
-        <input
-          disabled={undefined}
-          onChange={[Function]}
-          tabIndex={undefined}
-          type="url"
-          value={undefined}
-        />
-        <button
-          className="ui icon button"
-          disabled={undefined}
-          onClick={[Function]}
-          role="button"
-          tabIndex={undefined}
+        <div
+          style={
+            Object {
+              "marginTop": "1em",
+            }
+          }
         >
-          <i
-            aria-hidden="true"
-            className="history icon"
-          />
-        </button>
+          <div
+            aria-expanded={false}
+            className="ui fluid selection dropdown"
+            onBlur={[Function]}
+            onChange={[Function]}
+            onClick={[Function]}
+            onFocus={[Function]}
+            onMouseDown={[Function]}
+            role="listbox"
+            tabIndex={0}
+          >
+            <div
+              aria-live="polite"
+              className="text"
+              role="alert"
+            >
+              High compression (WEBP 40)
+            </div>
+            <i
+              aria-hidden="true"
+              className="dropdown icon"
+              onClick={[Function]}
+            />
+            <div
+              className="menu transition"
+            >
+              <div
+                aria-checked={false}
+                aria-selected={false}
+                className="item"
+                onClick={[Function]}
+                role="option"
+                style={
+                  Object {
+                    "pointerEvents": "all",
+                  }
+                }
+              >
+                <span
+                  className="text"
+                >
+                  Low compression (WEBP 80)
+                </span>
+              </div>
+              <div
+                aria-checked={false}
+                aria-selected={false}
+                className="item"
+                onClick={[Function]}
+                role="option"
+                style={
+                  Object {
+                    "pointerEvents": "all",
+                  }
+                }
+              >
+                <span
+                  className="text"
+                >
+                  Medium compression (WEBP 60)
+                </span>
+              </div>
+              <div
+                aria-checked={true}
+                aria-selected={true}
+                className="active selected item"
+                onClick={[Function]}
+                role="option"
+                style={
+                  Object {
+                    "pointerEvents": "all",
+                  }
+                }
+              >
+                <span
+                  className="text"
+                >
+                  High compression (WEBP 40)
+                </span>
+              </div>
+              <div
+                aria-checked={false}
+                aria-selected={false}
+                className="item"
+                onClick={[Function]}
+                role="option"
+                style={
+                  Object {
+                    "pointerEvents": "all",
+                  }
+                }
+              >
+                <span
+                  className="text"
+                >
+                  Extreme compression (WEBP 20)
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div
+          style={
+            Object {
+              "marginTop": "1em",
+            }
+          }
+        >
+          <div
+            className="ui checked checkbox"
+            onChange={[Function]}
+            onClick={[Function]}
+            onMouseDown={[Function]}
+          >
+            <input
+              checked={true}
+              className="hidden"
+              readOnly={true}
+              tabIndex={0}
+              type="checkbox"
+            />
+            <label>
+              Show proxied images on strict sites (removes the page's Content-Security-Policy)
+            </label>
+          </div>
+        </div>
+        <div
+          style={
+            Object {
+              "marginTop": "1em",
+            }
+          }
+        >
+          <button
+            className="ui basic fluid button"
+            onClick={[Function]}
+            role="button"
+          >
+            <i
+              aria-hidden="true"
+              className="setting icon"
+            />
+            Configure data compression service
+          </button>
+        </div>
       </div>
     </div>
   </div>

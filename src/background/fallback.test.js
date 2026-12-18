@@ -135,25 +135,16 @@ describe('wouldBeProxied', () => {
     privateUrls.forEach(url => expect(wouldBeProxied(baseState, url, '')).toBe(false))
   })
 
-  it('matches disabled hosts including subdomains of disabled domains', () => {
-    const state = { ...baseState, disabledHosts: ['example.com'] }
-    expect(
-      wouldBeProxied(state, 'https://cdn.example.com/a.png', 'https://site.other/page')
-    ).toBe(false)
-    expect(
-      wouldBeProxied(state, 'https://cdn.other.com/a.png', 'https://www.example.com/page')
-    ).toBe(false)
-    expect(
-      wouldBeProxied(state, 'https://cdn.other.com/a.png', 'https://site.other/page')
-    ).toBe(true)
+  it('respects host and domain site rules for image and page', () => {
+    const domainState = { ...baseState, siteRules: [{ value: 'example.com', scope: 'domain', added: 1 }] }
+    expect(wouldBeProxied(domainState, 'https://cdn.example.com/a.png', 'https://site.other/page')).toBe(false)
+    expect(wouldBeProxied(domainState, 'https://cdn.other.com/a.png', 'https://www.example.com/page')).toBe(false)
+    expect(wouldBeProxied(domainState, 'https://cdn.other.com/a.png', 'https://site.other/page')).toBe(true)
 
-    const subState = { ...baseState, disabledHosts: ['news.example.com'] }
-    expect(
-      wouldBeProxied(subState, 'https://cdn.news.example.com/a.png', 'https://site.other/page')
-    ).toBe(false)
-    expect(
-      wouldBeProxied(subState, 'https://cdn.example.com/a.png', 'https://example.com/page')
-    ).toBe(true)
+    const hostState = { ...baseState, siteRules: [{ value: 'news.example.com', scope: 'host', added: 1 }] }
+    expect(wouldBeProxied(hostState, 'https://news.example.com/a.png', 'https://site.other/page')).toBe(false)
+    expect(wouldBeProxied(hostState, 'https://cdn.news.example.com/a.png', 'https://site.other/page')).toBe(true)
+    expect(wouldBeProxied(hostState, 'https://cdn.example.com/a.png', 'https://example.com/page')).toBe(true)
   })
 })
 
