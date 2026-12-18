@@ -1,18 +1,16 @@
 import React from 'react'
-import PopupHeader from '../components/PopupHeader'
-import Footer from '../components/Footer'
-import PopupTabs from '../components/PopupTabs'
 import Toast from '../components/Toast'
-import Overview from '../components/Overview'
-import SiteRulesList from '../components/SiteRulesList'
-import CompressionSettings from '../components/CompressionSettings'
-import ServicePanel from '../components/ServicePanel'
-import parseUrl from '../utils/parseUrl'
+import MainScreen from '../components/MainScreen'
+import AdvancedScreen from '../components/AdvancedScreen'
 import defaults from '../defaults'
 import { addRule, removeRule } from '../utils/siteRules'
-import { normalizePopupTab } from '../utils/popupTabs'
+import { pageHostname, applySiteMode } from '../utils/siteMode'
 
 const SAVED_TOAST = 'Saved — applies to newly loaded images'
+
+function sameRules(a, b) {
+  return a.length === b.length && a.every((rule, i) => rule === b[i])
+}
 
 export default class Popup extends React.Component {
   constructor(props) {
@@ -27,8 +25,8 @@ export default class Popup extends React.Component {
       isWebpSupported: !!props.isWebpSupported,
       proxyUrl: props.proxyUrl || '',
       relaxCsp: props.relaxCsp !== undefined ? props.relaxCsp : defaults.relaxCsp,
-      activeTab: normalizePopupTab(props.popupTab),
-      sitesSkippedExpanded: false,
+      screen: 'main',
+      skippedHosts: [],
       fallbackCount: 0,
       toast: null
     }
@@ -42,6 +40,7 @@ export default class Popup extends React.Component {
       chrome.storage.onChanged.addListener(this.handleStorageChanged)
     }
     this.loadFallbackCount()
+    this.loadSkippedHosts()
   }
 
   componentWillUnmount() {
@@ -70,9 +69,7 @@ export default class Popup extends React.Component {
     try {
       const result = chrome.storage.session.get('fallbackCounts')
       if (result && typeof result.then === 'function') {
-        result
-          .then(stored => this.applyFallbackCount(stored))
-          .catch(() => {})
+        result.then(stored => this.applyFallbackCount(stored)).catch(() => {})
       } else if (typeof chrome.storage.session.get === 'function') {
         chrome.storage.session.get('fallbackCounts', stored => {
           this.applyFallbackCount(stored)
@@ -86,6 +83,27 @@ export default class Popup extends React.Component {
     const counts = (stored && stored.fallbackCounts) || {}
     const count = Number(counts[String(this.props.tabId)]) || 0
     if (count !== this.state.fallbackCount) this.setState({ fallbackCount: count })
+  }
+
+  async loadSkippedHosts() {
+    if (typeof chrome === 'undefined') return
+    try {
+      if (chrome.storage && chrome.storage.session) {
+        const result = await chrome.storage.session.get('skippedHosts')
+        if (result && Array.isArray(result.skippedHosts)) {
+          if (this.mounted) this.setState({ skippedHosts: result.skippedHosts })
+          return
+        }
+      }
+    } catch (e) {}
+    try {
+      if (chrome.runtime && chrome.runtime.sendMessage) {
+        const response = await chrome.runtime.sendMessage({ action: 'getSkippedHosts' })
+        if (this.mounted && response && Array.isArray(response.skippedHosts)) {
+          this.setState({ skippedHosts: response.skippedHosts })
+        }
+      }
+    } catch (e) {}
   }
 
   handleStorageChanged = (changes, areaName) => {
@@ -113,15 +131,13 @@ export default class Popup extends React.Component {
         patch.statistics = { ...defaults.statistics, ...(changes.statistics.newValue || {}) }
         hasChanges = true
       }
-      if (changes.popupTab) {
-        const tab = normalizePopupTab(changes.popupTab.newValue)
-        if (tab !== this.state.activeTab) {
-          patch.activeTab = tab
-          hasChanges = true
-        }
-      }
       if (hasChanges) this.setState(patch)
       return
+    }
+
+    if (areaName === 'session' && changes.skippedHosts) {
+      const next = changes.skippedHosts.newValue
+      this.setState({ skippedHosts: Array.isArray(next) ? next : [] })
     }
 
     if (areaName === 'session' && changes.fallbackCounts) {
@@ -174,10 +190,14 @@ export default class Popup extends React.Component {
     this.applySetting('relaxCsp', !this.state.relaxCsp)
   }
 
-  handleCompressionLevelChange = (_, data) => {
-    const value = data && data.value !== undefined ? data.value : data
+  handleCompressionLevelChange = value => {
     const level = parseInt(value, 10) || 40
+    if (level === parseInt(this.state.compressionLevel, 10)) return
     this.applySetting('compressionLevel', level)
+  }
+
+  handleProxySave = value => {
+    this.applySetting('proxyUrl', value)
   }
 
   applySiteRules(nextRules, previousRules) {
@@ -190,29 +210,19 @@ export default class Popup extends React.Component {
     })
   }
 
-  handleSiteDisable = () => {
-    const { hostname } = parseUrl(this.props.currentUrl)
+  handleSiteModeChange = mode => {
+    const hostname = pageHostname(this.props.currentUrl)
     if (!hostname) return
     const previous = this.state.siteRules
-    const next = addRule(previous, hostname.toLowerCase(), 'host')
+    const next = applySiteMode(previous, hostname, mode)
+    if (sameRules(next, previous)) return
     this.applySiteRules(next, previous)
   }
 
-  handleSiteEnable = () => {
-    const { hostname } = parseUrl(this.props.currentUrl)
-    if (!hostname) return
-    this.handleSiteRuleRemove(hostname.toLowerCase(), 'host')
-  }
-
-  handleSiteRuleAdd = (value, scope, removeExisting = false) => {
+  handleSiteRuleAdd = (value, scope) => {
     const previous = this.state.siteRules
-    if (removeExisting) {
-      const next = removeRule(previous, value, scope)
-      if (next.length === previous.length) return
-      this.applySiteRules(next, previous)
-      return
-    }
     const next = addRule(previous, value, scope)
+    if (sameRules(next, previous)) return
     this.applySiteRules(next, previous)
   }
 
@@ -234,80 +244,45 @@ export default class Popup extends React.Component {
     })
   }
 
-  setActiveTab = tab => {
-    const nextTab = normalizePopupTab(tab)
-    if (nextTab === this.state.activeTab) return
-    this.setState({ activeTab: nextTab })
-    this.persist({ popupTab: nextTab })
-  }
+  openAdvanced = () => this.setState({ screen: 'advanced', toast: null })
 
-  showSkippedFromOverview = () => {
-    this.setState({ activeTab: 'sites', sitesSkippedExpanded: true })
-    this.persist({ popupTab: 'sites' })
-  }
-
-  handleSkippedExpandedChange = expanded => {
-    this.setState({ sitesSkippedExpanded: !!expanded })
-  }
+  openMain = () => this.setState({ screen: 'main', toast: null })
 
   render() {
-    const { activeTab } = this.state
+    const { screen } = this.state
 
     return (
-      <div className="popup-shell">
-        <PopupHeader
-          enabled={this.state.enabled}
-          onChange={this.handleToggleEnabled}
-          currentUrl={this.props.currentUrl}
-          fallbackCount={this.state.fallbackCount}
-        />
-        <PopupTabs activeTab={activeTab} onChange={this.setActiveTab} />
-        <main
-          className="popup-content"
-          id={`popup-panel-${activeTab}`}
-          role="tabpanel"
-          aria-labelledby={`popup-tab-${activeTab}`}
-        >
-          {activeTab === 'overview' && (
-            <Overview
-              statistics={this.state.statistics}
-              siteRules={this.state.siteRules}
-              currentUrl={this.props.currentUrl}
-              onSiteDisable={this.handleSiteDisable}
-              onSiteEnable={this.handleSiteEnable}
-              onSiteRuleAdd={this.handleSiteRuleAdd}
-              onSiteRuleRemove={this.handleSiteRuleRemove}
-              onShowFallbacks={this.showSkippedFromOverview}
-            />
-          )}
-          {activeTab === 'sites' && (
-            <SiteRulesList
-              siteRules={this.state.siteRules}
-              skippedExpanded={this.state.sitesSkippedExpanded}
-              onSkippedExpandedChange={this.handleSkippedExpandedChange}
-              onAdd={this.handleSiteRuleAdd}
-              onRemove={this.handleSiteRuleRemove}
-            />
-          )}
-          {activeTab === 'compression' && (
-            <CompressionSettings
-              convertBw={this.state.convertBw}
-              isWebpSupported={this.state.isWebpSupported}
-              compressionLevel={this.state.compressionLevel}
-              onConvertBwChange={this.handleConvertBwChange}
-              onCompressionLevelChange={this.handleCompressionLevelChange}
-              relaxCsp={this.state.relaxCsp}
-              onRelaxCspChange={this.handleRelaxCspChange}
-            />
-          )}
-          {activeTab === 'service' && (
-            <ServicePanel
-              proxyUrl={this.state.proxyUrl}
-              onResetStatistics={this.handleResetStatistics}
-            />
-          )}
-        </main>
-        <Footer />
+      <div className={`popup-shell popup-shell-${screen}`}>
+        {screen === 'main' ? (
+          <MainScreen
+            enabled={this.state.enabled}
+            onToggleEnabled={this.handleToggleEnabled}
+            statistics={this.state.statistics}
+            onResetStatistics={this.handleResetStatistics}
+            hostname={pageHostname(this.props.currentUrl)}
+            siteRules={this.state.siteRules}
+            fallbackCount={this.state.fallbackCount}
+            onSiteModeChange={this.handleSiteModeChange}
+            onOpenAdvanced={this.openAdvanced}
+          />
+        ) : (
+          <AdvancedScreen
+            onBack={this.openMain}
+            compressionLevel={this.state.compressionLevel}
+            isWebpSupported={this.state.isWebpSupported}
+            convertBw={this.state.convertBw}
+            relaxCsp={this.state.relaxCsp}
+            siteRules={this.state.siteRules}
+            skippedHosts={this.state.skippedHosts}
+            proxyUrl={this.state.proxyUrl}
+            onLevelChange={this.handleCompressionLevelChange}
+            onConvertBwChange={this.handleConvertBwChange}
+            onRelaxCspChange={this.handleRelaxCspChange}
+            onRuleAdd={this.handleSiteRuleAdd}
+            onRuleRemove={this.handleSiteRuleRemove}
+            onProxySave={this.handleProxySave}
+          />
+        )}
         <Toast toast={this.state.toast} onUndo={this.undoToast} onDismiss={this.dismissToast} />
       </div>
     )

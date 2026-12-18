@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { PORT, createMockServer, FAIL_NAMES } from './e2e-server.mjs'
+import { POPUP_WIDTH, ADVANCED_HEIGHT, POPUP_READY_SCRIPT, POPUP_LAYOUT_SCRIPT, checkPopupReport } from './popup-layout.mjs'
 
 const [extDir, paramsPath] = process.argv.slice(2).map(p => path.resolve(p))
 const CDP = 9445
@@ -316,15 +317,15 @@ try {
   check('disabled: nothing proxied', log.proxy.length === 0, JSON.stringify(log.proxy))
 
   // Popup layout with worst-case data: 50 site rules, large statistics, a
-  // secret proxy path, and 14 skipped hosts. The popup is opened as a tab and
-  // given an exact 560x520 viewport.
+  // secret proxy path, and 14 skipped hosts. The popup is opened as a
+  // background tab (so its "current site" is the page.example tab), then given
+  // an exact 360x600 viewport.
   const popupData = {
     enabled: true,
     proxyUrl: `http://proxy.example:${PORT}/secret-service-path`,
     convertBw: true,
     compressionLevel: 40,
     relaxCsp: true,
-    popupTab: 'overview',
     statistics: {
       filesProcessed: 987654321,
       bytesProcessed: 123456789012,
@@ -344,11 +345,12 @@ try {
   }))
   const popupInfo = await bg.evaluate(`(async () => {
     await chrome.storage.local.set(${JSON.stringify(popupData)})
-    const created = await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html'), active: true })
+    const page = (await chrome.tabs.query({})).find(t => (t.url || '').startsWith('http://page.example'))
     await chrome.storage.session.set({
       skippedHosts: ${JSON.stringify(skippedHosts)},
-      fallbackCounts: { [String(created.id)]: 98765 }
+      fallbackCounts: { [String(page.id)]: 98765 }
     })
+    const created = await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html'), active: false })
     return { tabId: created.id, url: created.url }
   })()`)
   let popupTarget
@@ -360,104 +362,21 @@ try {
   if (!popupTarget) throw new Error('no popup target')
   const popup = await cdpSession(popupTarget.webSocketDebuggerUrl)
   await popup.send('Emulation.setDeviceMetricsOverride', {
-    width: 560,
-    height: 520,
+    width: POPUP_WIDTH,
+    height: ADVANCED_HEIGHT,
     deviceScaleFactor: 1,
     mobile: false
   })
   for (let i = 0; i < 30; i++) {
-    const ready = await popup.evaluate(`!!document.querySelector('.popup-tabs')`).catch(() => false)
+    const ready = await popup.evaluate(POPUP_READY_SCRIPT).catch(() => false)
     if (ready) break
     await sleep(200)
   }
   await sleep(500)
 
-  const layout = await popup.evaluate(`(async () => {
-    const wait = ms => new Promise(r => setTimeout(r, ms))
-    const measure = () => {
-      const scroller = document.scrollingElement
-      const overflow = []
-      const elements = document.querySelectorAll('*')
-      for (const el of elements) {
-        const tag = (el.tagName || '').toLowerCase()
-        if (tag === 'input' || tag === 'textarea' || tag === 'select') continue
-        const style = getComputedStyle(el)
-        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue
-        const rect = el.getBoundingClientRect()
-        if (rect.width === 0 && rect.height === 0) continue
-        if (el.clientHeight === 0 && el.clientWidth === 0) continue
-        if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) {
-          overflow.push({
-            tag,
-            cls: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
-            sh: el.scrollHeight,
-            ch: el.clientHeight,
-            sw: el.scrollWidth,
-            cw: el.clientWidth,
-            text: (el.textContent || '').trim().slice(0, 40)
-          })
-        }
-      }
-      return {
-        viewport: { w: innerWidth, h: innerHeight },
-        body: { w: document.body.offsetWidth, h: document.body.offsetHeight },
-        scroll: {
-          h: scroller.scrollHeight,
-          ch: scroller.clientHeight,
-          w: scroller.scrollWidth,
-          cw: scroller.clientWidth
-        },
-        overflow
-      }
-    }
-    const report = {}
-    for (const tab of ['overview', 'sites', 'compression', 'service']) {
-      document.getElementById('popup-tab-' + tab).click()
-      await wait(150)
-      report[tab] = measure()
-    }
-    document.getElementById('popup-tab-overview').click()
-    await wait(150)
-    report.tiles = [...document.querySelectorAll('.stat-value')].map(el => el.textContent)
-    report.header = (document.querySelector('.popup-header') || {}).textContent || ''
-    document.querySelector('.stat-tile-clickable').click()
-    await wait(150)
-    report['sites-skipped'] = measure()
-    report.fallbackTile = {
-      activeTab: document.querySelector('.popup-tabs .item.active')
-        ? document.querySelector('.popup-tabs .item.active').getAttribute('data-tab')
-        : '',
-      skippedShown: !!document.querySelector('.site-rules-table-skipped')
-    }
-    return report
-  })()`)
-
-  for (const tab of ['overview', 'sites', 'compression', 'service', 'sites-skipped']) {
-    const m = layout[tab]
-    const fits = m.scroll.h <= m.scroll.ch && m.scroll.w <= m.scroll.cw
-    check(
-      `popup ${tab} fits 560x520 without page overflow`,
-      m.body.w === 560 && m.body.h === 520 && fits,
-      `body ${m.body.w}x${m.body.h}, scroll ${m.scroll.w}x${m.scroll.h} in ${m.scroll.cw}x${m.scroll.ch}`
-    )
-    check(
-      `popup ${tab} has no overflowing visible element`,
-      m.overflow.length === 0,
-      JSON.stringify(m.overflow)
-    )
-  }
-  check(
-    'popup fallback tile switches to sites with skipped hosts expanded',
-    layout.fallbackTile.activeTab === 'sites' && layout.fallbackTile.skippedShown,
-    JSON.stringify(layout.fallbackTile)
-  )
-  check(
-    'popup shows large statistics and per-tab fallback count',
-    layout.tiles[0].replace(/[^0-9]/g, '') === '987654321' &&
-      layout.tiles[3].replace(/[^0-9]/g, '') === '4321' &&
-      layout.header.includes('98765 fallbacks'),
-    JSON.stringify({ tiles: layout.tiles, header: layout.header })
-  )
+  const layout = await popup.evaluate(POPUP_LAYOUT_SCRIPT)
+  console.log('MEASURED', JSON.stringify({ main: layout.main.body, advanced: layout.advanced.body, viewport: layout.main.viewport }))
+  checkPopupReport(check, layout)
   popup.close()
 
   tab.close()

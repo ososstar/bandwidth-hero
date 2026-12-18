@@ -9,6 +9,13 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { PORT, createMockServer, FAIL_NAMES } from './e2e-server.mjs'
+import {
+  POPUP_WIDTH,
+  ADVANCED_HEIGHT,
+  POPUP_READY_SCRIPT,
+  POPUP_LAYOUT_SCRIPT,
+  checkPopupReport
+} from './popup-layout.mjs'
 
 const [extDir, paramsPath] = process.argv.slice(2).map(p => path.resolve(p))
 const FIREFOX = process.env.FIREFOX_PATH || 'C:/Program Files/Mozilla Firefox/firefox.exe'
@@ -375,14 +382,14 @@ try {
   check('disabled: nothing proxied', log.proxy.length === 0, JSON.stringify(log.proxy))
 
   // Popup layout with worst-case data: 50 site rules, large statistics and a
-  // secret proxy path. The popup is opened as a tab and sized to 560x520.
+  // secret proxy path. The popup is opened as a background tab so its "current
+  // site" is the page.example tab, then activated and sized to 360x600.
   const popupData = {
     enabled: true,
     proxyUrl: `http://proxy.example:${PORT}/secret-service-path`,
     convertBw: true,
     compressionLevel: 40,
     relaxCsp: true,
-    popupTab: 'overview',
     statistics: {
       filesProcessed: 987654321,
       bytesProcessed: 123456789012,
@@ -400,18 +407,16 @@ try {
     reason: i % 2 === 0 ? 'status-400' : 'repeated-failures',
     at: 1000 + i
   }))
-  await bidi.evaluate(
-    ext,
-    `chrome.storage.local.set(${JSON.stringify(popupData)})`
-  )
+  await bidi.evaluate(ext, `chrome.storage.local.set(${JSON.stringify(popupData)})`)
   const popupInfo = await bidi.evaluate(
     ext,
     `(async () => {
-      const created = await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html'), active: true })
+      const page = (await chrome.tabs.query({})).find(t => (t.url || '').startsWith('http://page.example'))
       await chrome.storage.session.set({
         skippedHosts: ${JSON.stringify(skippedHosts)},
-        fallbackCounts: { [String(created.id)]: 98765 }
+        fallbackCounts: { [String(page.id)]: 98765 }
       })
+      const created = await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html'), active: false })
       return { tabId: created.id, windowId: created.windowId, url: created.url }
     })()`
   )
@@ -425,9 +430,15 @@ try {
   }
   check('popup opened in tab', !!popupContext)
   if (!popupContext) throw new Error('no popup context')
+  for (let i = 0; i < 30; i++) {
+    const ready = await bidi.evaluate(popupContext, POPUP_READY_SCRIPT).catch(() => false)
+    if (ready) break
+    await sleep(200)
+  }
+  await bidi.evaluate(ext, `chrome.tabs.update(${popupInfo.tabId}, { active: true })`)
 
   // BiDi setViewport rejects privileged moz-extension pages, so resize the
-  // window to give the popup tab a 560x520 viewport.
+  // window to give the popup tab a 360x600 viewport.
   const popupInnerSize = () => bidi.evaluate(popupContext, `({ w: innerWidth, h: innerHeight })`)
   const popupOuterSize = () =>
     bidi.evaluate(
@@ -436,9 +447,9 @@ try {
     )
   let popupInner = await popupInnerSize()
   let popupOuter = await popupOuterSize()
-  for (let i = 0; i < 4 && (popupInner.w !== 560 || popupInner.h !== 520); i++) {
-    const width = Math.max(200, popupOuter.width + (560 - popupInner.w))
-    const height = Math.max(200, popupOuter.height + (520 - popupInner.h))
+  for (let i = 0; i < 4 && (popupInner.w < POPUP_WIDTH || popupInner.h !== ADVANCED_HEIGHT); i++) {
+    const width = Math.max(200, popupOuter.width + (POPUP_WIDTH - popupInner.w))
+    const height = Math.max(200, popupOuter.height + (ADVANCED_HEIGHT - popupInner.h))
     await bidi.evaluate(
       ext,
       `chrome.windows.update(${popupInfo.windowId}, { width: ${width}, height: ${height} })`
@@ -448,108 +459,19 @@ try {
     popupOuter = await popupOuterSize()
   }
   check(
-    'popup tab sized to 560x520 viewport',
-    popupInner.w === 560 && popupInner.h === 520,
+    'popup tab viewport is 600 high and at least 360 wide (Firefox windows are at least 500 wide)',
+    popupInner.w >= POPUP_WIDTH && popupInner.h === ADVANCED_HEIGHT,
     JSON.stringify({ inner: popupInner, outer: popupOuter })
   )
-  for (let i = 0; i < 30; i++) {
-    const ready = await bidi
-      .evaluate(popupContext, `!!document.querySelector('.popup-tabs')`)
-      .catch(() => false)
-    if (ready) break
-    await sleep(200)
-  }
   await sleep(500)
 
-  const layout = await bidi.evaluate(
-    popupContext,
-    `(async () => {
-      const wait = ms => new Promise(r => setTimeout(r, ms))
-      const measure = () => {
-        const scroller = document.scrollingElement
-        const overflow = []
-        const elements = document.querySelectorAll('*')
-        for (const el of elements) {
-          const tag = (el.tagName || '').toLowerCase()
-          if (tag === 'input' || tag === 'textarea' || tag === 'select') continue
-          const style = getComputedStyle(el)
-          if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue
-          const rect = el.getBoundingClientRect()
-          if (rect.width === 0 && rect.height === 0) continue
-          if (el.clientHeight === 0 && el.clientWidth === 0) continue
-          if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) {
-            overflow.push({
-              tag,
-              cls: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
-              sh: el.scrollHeight,
-              ch: el.clientHeight,
-              sw: el.scrollWidth,
-              cw: el.clientWidth,
-              text: (el.textContent || '').trim().slice(0, 40)
-            })
-          }
-        }
-        return {
-          viewport: { w: innerWidth, h: innerHeight },
-          body: { w: document.body.offsetWidth, h: document.body.offsetHeight },
-          scroll: {
-            h: scroller.scrollHeight,
-            ch: scroller.clientHeight,
-            w: scroller.scrollWidth,
-            cw: scroller.clientWidth
-          },
-          overflow
-        }
-      }
-      const report = {}
-      for (const tab of ['overview', 'sites', 'compression', 'service']) {
-        document.getElementById('popup-tab-' + tab).click()
-        await wait(150)
-        report[tab] = measure()
-      }
-      document.getElementById('popup-tab-overview').click()
-      await wait(150)
-      report.tiles = [...document.querySelectorAll('.stat-value')].map(el => el.textContent)
-      report.header = (document.querySelector('.popup-header') || {}).textContent || ''
-      document.querySelector('.stat-tile-clickable').click()
-      await wait(150)
-      report['sites-skipped'] = measure()
-      report.fallbackTile = {
-        activeTab: document.querySelector('.popup-tabs .item.active')
-          ? document.querySelector('.popup-tabs .item.active').getAttribute('data-tab')
-          : '',
-        skippedShown: !!document.querySelector('.site-rules-table-skipped')
-      }
-      return report
-    })()`
-  )
-
-  for (const tab of ['overview', 'sites', 'compression', 'service', 'sites-skipped']) {
-    const m = layout[tab]
-    const fits = m.scroll.h <= m.scroll.ch && m.scroll.w <= m.scroll.cw
-    check(
-      `popup ${tab} fits 560x520 without page overflow`,
-      m.body.w === 560 && m.body.h === 520 && fits,
-      `body ${m.body.w}x${m.body.h}, scroll ${m.scroll.w}x${m.scroll.h} in ${m.scroll.cw}x${m.scroll.ch}`
-    )
-    check(
-      `popup ${tab} has no overflowing visible element`,
-      m.overflow.length === 0,
-      JSON.stringify(m.overflow)
-    )
-  }
-  check(
-    'popup fallback tile switches to sites with skipped hosts expanded',
-    layout.fallbackTile.activeTab === 'sites' && layout.fallbackTile.skippedShown,
-    JSON.stringify(layout.fallbackTile)
-  )
-  check(
-    'popup shows large statistics and per-tab fallback count',
-    layout.tiles[0].replace(/[^0-9]/g, '') === '987654321' &&
-      layout.tiles[3].replace(/[^0-9]/g, '') === '4321' &&
-      layout.header.includes('98765 fallbacks'),
-    JSON.stringify({ tiles: layout.tiles, header: layout.header })
-  )
+  const layout = await bidi.evaluate(popupContext, POPUP_LAYOUT_SCRIPT)
+  console.log('MEASURED', JSON.stringify({
+    main: layout.main.body,
+    advanced: layout.advanced.body,
+    viewport: layout.main.viewport
+  }))
+  checkPopupReport(check, layout)
 
   await bidi.send('browser.close').catch(() => {})
   bidi.close()

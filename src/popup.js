@@ -2,8 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom'
 import Popup from './popup/'
 import defaultState from './defaults'
-import 'semantic-ui-css/semantic.css'
-import './index.css'
+import './popup.css'
 
 chrome.storage.local.get(storedState => {
   const initialState = { ...defaultState, ...storedState }
