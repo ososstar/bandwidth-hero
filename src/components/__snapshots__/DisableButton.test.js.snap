@@ -2,21 +2,22 @@
 
 exports[`renders disable button correctly for enabled site 1`] = `
 <div
-  className="ui attached segment"
+  className="disable-area"
 >
   <div
-    className="ui fluid buttons"
+    className="ui fluid buttons disable-split"
   >
     <button
-      className="ui basic positive button"
+      className="ui basic positive button disable-main"
       onClick={[Function]}
       role="button"
+      title="Disable compression on google.com"
     >
       Disable on this site
     </button>
     <div
       aria-expanded={false}
-      className="ui floating dropdown button icon"
+      className="ui floating upward dropdown button icon disable-more"
       onBlur={[Function]}
       onChange={[Function]}
       onClick={[Function]}
@@ -24,6 +25,7 @@ exports[`renders disable button correctly for enabled site 1`] = `
       onMouseDown={[Function]}
       role="listbox"
       tabIndex={0}
+      title="Choose host or domain scope"
     >
       <div
         aria-live="polite"
@@ -82,16 +84,13 @@ exports[`renders disable button correctly for enabled site 1`] = `
 
 exports[`renders enable button correctly for domain-matching rule 1`] = `
 <div
-  className="ui attached segment"
+  className="disable-area"
 >
   <button
-    className="ui basic fluid negative button"
-    onBlur={[Function]}
+    className="ui basic fluid negative button disable-main"
     onClick={[Function]}
-    onFocus={[Function]}
-    onMouseEnter={[Function]}
-    onMouseLeave={[Function]}
     role="button"
+    title="Disabled by domain rule example.com — click to re-enable compression for this domain and all subdomains"
   >
     Disabled by domain rule example.com
   </button>
@@ -100,16 +99,13 @@ exports[`renders enable button correctly for domain-matching rule 1`] = `
 
 exports[`renders enable button correctly for host-matching rule 1`] = `
 <div
-  className="ui attached segment"
+  className="disable-area"
 >
   <button
-    className="ui basic fluid negative button"
-    onBlur={[Function]}
+    className="ui basic fluid negative button disable-main"
     onClick={[Function]}
-    onFocus={[Function]}
-    onMouseEnter={[Function]}
-    onMouseLeave={[Function]}
     role="button"
+    title="Disabled by host rule google.com — click to re-enable compression for this exact host"
   >
     Disabled by host rule google.com
   </button>

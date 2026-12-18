@@ -3,7 +3,7 @@
   "name": "Bandwidth Hero - Live Image Compression",
   "short_name": "Bandwidth Hero",
   "description": "Saves data by compressing images on the page.",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "minimum_chrome_version": "102",
   "icons": {
     "64": "assets/icon-128.png",
@@ -32,6 +32,7 @@
     "tabs",
     "storage",
     "webRequest",
+    "contextMenus",
     "declarativeNetRequest"
   ],
   "host_permissions": ["<all_urls>"]

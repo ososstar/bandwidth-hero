@@ -10,12 +10,18 @@ import {
 import getHeaderValue from './background/getHeaderIntValue'
 import { hasHostAccess } from './utils/hostAccess'
 import { matchingRule } from './utils/siteRules'
+import { contextMenuState, toggleSiteRule } from './utils/contextMenu'
 
 const RULE_KEYS = ['enabled', 'proxyUrl', 'convertBw', 'compressionLevel', 'relaxCsp', 'siteRules']
 const PUBLIC_PROXY = /compressor\.bandwidth-hero\.com/i
 const ICON_ENABLED = 'assets/icon-128.png'
 const ICON_DISABLED = 'assets/icon-128-disabled.png'
 const STATISTICS_DELAY = 1000
+const MENU_ROOT_ID = 'bh-root'
+const MENU_LOAD_ORIGINAL_ID = 'bh-load-original'
+const MENU_DISABLE_HOST_ID = 'bh-disable-host'
+const MENU_DISABLE_DOMAIN_ID = 'bh-disable-domain'
+const MENU_PAUSE_TAB_ID = 'bh-pause-tab'
 // Firefox reports srcset/<picture> images as `imageset`; Chromium rejects it.
 const IS_FIREFOX = self.location.protocol === 'moz-extension:'
 const IMAGE_REQUEST_TYPES = IS_FIREFOX ? [...IMAGE_TYPES, 'imageset'] : IMAGE_TYPES
@@ -111,6 +117,183 @@ async function refreshIcon(tabId) {
 async function refreshAllIcons() {
   const tabs = await chrome.tabs.query({}).catch(() => [])
   tabs.forEach(tab => refreshIcon(tab.id))
+}
+
+function updateMenuItem(id, properties) {
+  if (!chrome.contextMenus || typeof chrome.contextMenus.update !== 'function') return
+  try {
+    const result = chrome.contextMenus.update(id, properties, () => {
+      void chrome.runtime.lastError
+    })
+    if (result && typeof result.catch === 'function') result.catch(() => {})
+  } catch (e) {}
+}
+
+function setupContextMenus() {
+  if (!chrome.contextMenus || typeof chrome.contextMenus.removeAll !== 'function') return
+
+  const create = properties => {
+    try {
+      const result = chrome.contextMenus.create(properties, () => {
+        void chrome.runtime.lastError
+      })
+      if (result && typeof result.catch === 'function') result.catch(() => {})
+    } catch (e) {}
+  }
+
+  try {
+    const result = chrome.contextMenus.removeAll(() => {
+      create({
+        id: MENU_ROOT_ID,
+        title: 'Bandwidth Hero',
+        contexts: ['image', 'page']
+      })
+      create({
+        id: MENU_LOAD_ORIGINAL_ID,
+        parentId: MENU_ROOT_ID,
+        title: 'Load original image',
+        contexts: ['image']
+      })
+      create({
+        id: MENU_DISABLE_HOST_ID,
+        parentId: MENU_ROOT_ID,
+        title: 'Disable on this host',
+        contexts: ['image', 'page'],
+        type: 'checkbox',
+        checked: false
+      })
+      create({
+        id: MENU_DISABLE_DOMAIN_ID,
+        parentId: MENU_ROOT_ID,
+        title: 'Disable on this domain',
+        contexts: ['image', 'page'],
+        type: 'checkbox',
+        checked: false
+      })
+      create({
+        id: MENU_PAUSE_TAB_ID,
+        parentId: MENU_ROOT_ID,
+        title: 'Pause compression on this tab until reload',
+        contexts: ['image', 'page'],
+        type: 'checkbox',
+        checked: false
+      })
+      refreshActiveContextMenus()
+    })
+    if (result && typeof result.catch === 'function') result.catch(() => {})
+  } catch (e) {}
+}
+
+async function refreshContextMenuForTab(tab) {
+  if (!tab || typeof tab.id !== 'number') return
+  try {
+    const [state, paused] = await Promise.all([
+      getState(),
+      fallbackManager.getTabPaused(tab.id)
+    ])
+    const info = contextMenuState({
+      currentUrl: tab.url || tab.pendingUrl || '',
+      siteRules: state.siteRules,
+      paused
+    })
+    updateMenuItem(MENU_LOAD_ORIGINAL_ID, { enabled: true })
+    updateMenuItem(MENU_DISABLE_HOST_ID, {
+      checked: info.hostChecked,
+      enabled: info.canDisable
+    })
+    updateMenuItem(MENU_DISABLE_DOMAIN_ID, {
+      checked: info.domainChecked,
+      enabled: info.canDisable
+    })
+    updateMenuItem(MENU_PAUSE_TAB_ID, {
+      checked: info.pauseChecked,
+      enabled: info.canDisable
+    })
+  } catch (e) {}
+}
+
+function refreshActiveContextMenus() {
+  if (!chrome.tabs || typeof chrome.tabs.query !== 'function') return
+  try {
+    const result = chrome.tabs.query(
+      { active: true, currentWindow: true },
+      tabs => {
+        void chrome.runtime.lastError
+        ;(tabs || []).forEach(tab => refreshContextMenuForTab(tab))
+      }
+    )
+    if (result && typeof result.then === 'function') {
+      result
+        .then(tabs => (tabs || []).forEach(tab => refreshContextMenuForTab(tab)))
+        .catch(() => {})
+    }
+  } catch (e) {}
+}
+
+function refreshTabContextMenu(tabId) {
+  if (typeof tabId !== 'number' || !chrome.tabs || typeof chrome.tabs.get !== 'function') return
+  try {
+    const result = chrome.tabs.get(tabId, tab => {
+      void chrome.runtime.lastError
+      if (tab) refreshContextMenuForTab(tab)
+    })
+    if (result && typeof result.then === 'function') {
+      result.then(tab => refreshContextMenuForTab(tab)).catch(() => {})
+    }
+  } catch (e) {}
+}
+
+async function toggleSiteRuleFromMenu(scope, url) {
+  try {
+    const stored = await chrome.storage.local.get('siteRules')
+    const rules = stored && Array.isArray(stored.siteRules) ? stored.siteRules : []
+    const next = toggleSiteRule(rules, url, scope)
+    if (!next) return
+    await chrome.storage.local.set({ siteRules: next })
+  } catch (error) {
+    console.error('Bandwidth Hero: unable to update site rule from menu', error)
+  }
+}
+
+function handleContextMenuClick(info, tab) {
+  if (!info) return
+  const tabId = tab && typeof tab.id === 'number' ? tab.id : null
+
+  if (info.menuItemId === MENU_LOAD_ORIGINAL_ID) {
+    if (tabId === null || !info.srcUrl) return
+    const options = { frameId: typeof info.frameId === 'number' ? info.frameId : 0 }
+    try {
+      const result = chrome.tabs.sendMessage(
+        tabId,
+        { type: 'bh-force-fallback', url: info.srcUrl },
+        options,
+        () => {
+          void chrome.runtime.lastError
+        }
+      )
+      if (result && typeof result.catch === 'function') result.catch(() => {})
+    } catch (e) {}
+    return
+  }
+
+  if (info.menuItemId === MENU_DISABLE_HOST_ID || info.menuItemId === MENU_DISABLE_DOMAIN_ID) {
+    const scope = info.menuItemId === MENU_DISABLE_DOMAIN_ID ? 'domain' : 'host'
+    const url = (tab && (tab.url || tab.pendingUrl)) || info.pageUrl || ''
+    toggleSiteRuleFromMenu(scope, url)
+    return
+  }
+
+  if (info.menuItemId === MENU_PAUSE_TAB_ID) {
+    if (tabId === null) return
+    fallbackManager
+      .getTabPaused(tabId)
+      .then(paused => fallbackManager.setTabPause(tabId, !paused))
+      .then(() => {
+        if (tab && typeof tab.id === 'number') refreshContextMenuForTab(tab)
+        else refreshTabContextMenu(tabId)
+      })
+      .catch(() => {})
+  }
 }
 
 function scheduleStatisticsSave() {
@@ -312,27 +495,51 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
   if (changedKeys.includes('proxyUrl') || changedKeys.includes('enabled')) {
     refreshProxyFailureListeners()
-    fallbackManager.clearAll().catch(error => {
-      console.error('Bandwidth Hero: unable to clear fallback rules', error)
-    })
+    fallbackManager
+      .clearAll()
+      .then(() => refreshActiveContextMenus())
+      .catch(error => {
+        console.error('Bandwidth Hero: unable to clear fallback rules', error)
+      })
   }
 
   if (changedKeys.some(key => RULE_KEYS.includes(key))) {
     syncRules()
     refreshAllIcons()
   }
+
+  if (changedKeys.includes('siteRules')) refreshActiveContextMenus()
 })
 
-chrome.tabs.onActivated.addListener(({ tabId }) => refreshIcon(tabId))
+if (chrome.contextMenus && chrome.contextMenus.onClicked) {
+  chrome.contextMenus.onClicked.addListener(handleContextMenuClick)
+}
+
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+  refreshIcon(tabId)
+  refreshTabContextMenu(tabId)
+})
+
+chrome.tabs.onRemoved.addListener(tabId => {
+  fallbackManager.clearTabPause(tabId).catch(() => {})
+})
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  const topFrame = changeInfo.frameId === undefined || changeInfo.frameId === 0
   if (changeInfo.url || changeInfo.status === 'complete') refreshIcon(tabId)
-  if (
-    (changeInfo.frameId === undefined || changeInfo.frameId === 0) &&
-    changeInfo.status === 'loading' &&
-    changeInfo.url
-  ) {
+  if (topFrame && changeInfo.status === 'loading' && changeInfo.url) {
     fallbackManager.resetTab(tabId).catch(() => {})
+  }
+  if (topFrame && changeInfo.status === 'loading') {
+    fallbackManager
+      .clearTabPause(tabId)
+      .then(() => {
+        if (tab && typeof tab.id === 'number') refreshContextMenuForTab(tab)
+        else refreshTabContextMenu(tabId)
+      })
+      .catch(() => {})
+  } else if (changeInfo.url || changeInfo.status === 'complete') {
+    refreshContextMenuForTab(tab || { id: tabId, url: changeInfo.url || '' })
   }
 })
 
@@ -343,6 +550,7 @@ chrome.runtime.onInstalled.addListener(() => {
   syncRules()
   refreshAllIcons()
   refreshProxyFailureListeners()
+  setupContextMenus()
   openSetupIfNeeded()
 })
 
@@ -350,6 +558,7 @@ chrome.runtime.onStartup.addListener(() => {
   syncRules()
   refreshAllIcons()
   refreshProxyFailureListeners()
+  setupContextMenus()
 })
 
 // Register the proxy failure listener as soon as persisted settings load.

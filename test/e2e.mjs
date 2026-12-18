@@ -187,6 +187,98 @@ try {
   })`)
   check('badge reset on navigation', badgeAfter === '' || badgeAfter === '0', JSON.stringify(badgeAfter))
 
+  // "Load original image" context-menu path: the background sends
+  // bh-force-fallback to the content script, which asks for the fallback and
+  // reloads the matching image (the native menu itself cannot be clicked from
+  // CDP, so this drives the same message the click handler sends).
+  const forceUrl = `http://img.example:${PORT}/photo.png?w=800&h=600&l=5`
+  const forceUrlJs = JSON.stringify(forceUrl)
+  const pageTabId = await bg.evaluate(`chrome.tabs.query({}).then(tabs => {
+    const t = tabs.find(t => (t.url || '').startsWith('http://page.example'))
+    return t ? t.id : null
+  })`)
+  const forcePrep = await tab.evaluate(`(() => {
+    const url = ${forceUrlJs}
+    const img = [...document.images].find(i => i.currentSrc === url || i.src === url)
+    if (!img) return { found: false }
+    window.__bhForce = { events: [] }
+    const record = type => window.__bhForce.events.push({ type, src: img.currentSrc || img.src })
+    img.addEventListener('load', () => record('load'))
+    img.addEventListener('error', () => record('error'))
+    return { found: true, src: img.src, currentSrc: img.currentSrc }
+  })()`)
+  check('force-fallback target image present', forcePrep && forcePrep.found, JSON.stringify(forcePrep))
+  const forceResult = await bg.evaluate(`(async () => {
+    if (${JSON.stringify(pageTabId)} === null) return { error: 'no page tab' }
+    try {
+      const response = await chrome.tabs.sendMessage(
+        ${JSON.stringify(pageTabId)},
+        { type: 'bh-force-fallback', url: ${forceUrlJs} },
+        { frameId: 0 }
+      )
+      return { tabId: ${JSON.stringify(pageTabId)}, response }
+    } catch (e) {
+      return { error: String(e) }
+    }
+  })()`)
+  check('force-fallback message handled', forceResult && forceResult.response?.handled === true, JSON.stringify(forceResult))
+
+  let forced
+  let forcedPage
+  for (let i = 0; i < 40; i++) {
+    forced = await bg.evaluate(`(async () => {
+      const rules = await chrome.declarativeNetRequest.getSessionRules()
+      const stored = await chrome.storage.local.get('statistics')
+      const badge = await chrome.action.getBadgeText({ tabId: ${JSON.stringify(pageTabId)} })
+      const rule = rules.find(r =>
+        r.action && r.action.type === 'allow' && r.priority === 3 &&
+        r.condition && r.condition.urlFilter === '|' + ${forceUrlJs} + '|'
+      )
+      return { rule: rule || null, statistics: stored.statistics, badge }
+    })()`)
+    forcedPage = await tab.evaluate(`(() => {
+      const img = [...document.images].find(i => i.src === ${forceUrlJs})
+      return {
+        events: window.__bhForce ? window.__bhForce.events : [],
+        src: img ? img.src : null,
+        currentSrc: img ? img.currentSrc : null,
+        ok: !!(img && img.complete && img.naturalWidth > 0)
+      }
+    })()`)
+    const reloaded =
+      forcedPage.events.some(ev => ev.type === 'load' && ev.src === forceUrl) &&
+      forcedPage.currentSrc === forceUrl &&
+      forcedPage.ok
+    if (
+      forced.rule &&
+      forced.statistics &&
+      forced.statistics.filesFallback === 5 &&
+      forced.badge === '1' &&
+      reloaded
+    ) {
+      break
+    }
+    await sleep(200)
+  }
+  check(
+    'force fallback adds session allow rule and counts fallback',
+    !!forced.rule &&
+      forced.rule.action.type === 'allow' &&
+      forced.rule.priority === 3 &&
+      forced.rule.condition.urlFilter === `|${forceUrl}|` &&
+      forced.statistics.filesFallback === 5 &&
+      forced.badge === '1',
+    JSON.stringify(forced)
+  )
+  check(
+    'force fallback reloads the original image',
+    !!forcedPage &&
+      forcedPage.events.some(ev => ev.type === 'load' && ev.src === forceUrl) &&
+      forcedPage.currentSrc === forceUrl &&
+      forcedPage.ok,
+    JSON.stringify(forcedPage)
+  )
+
   // Test site rules: domain rule for 'example' should disable compression for all .example hosts
   log.proxy.length = 0
   log.img.length = 0
@@ -222,6 +314,151 @@ try {
   await tab.send('Page.navigate', { url: `http://page.example:${PORT}/?again` })
   await sleep(2500)
   check('disabled: nothing proxied', log.proxy.length === 0, JSON.stringify(log.proxy))
+
+  // Popup layout with worst-case data: 50 site rules, large statistics, a
+  // secret proxy path, and 14 skipped hosts. The popup is opened as a tab and
+  // given an exact 560x520 viewport.
+  const popupData = {
+    enabled: true,
+    proxyUrl: `http://proxy.example:${PORT}/secret-service-path`,
+    convertBw: true,
+    compressionLevel: 40,
+    relaxCsp: true,
+    popupTab: 'overview',
+    statistics: {
+      filesProcessed: 987654321,
+      bytesProcessed: 123456789012,
+      bytesSaved: 23456789012,
+      filesFallback: 4321
+    },
+    siteRules: Array.from({ length: 50 }, (_, i) => ({
+      value: `site-${i + 1}.example`,
+      scope: i % 2 === 0 ? 'domain' : 'host',
+      added: 1000 + i
+    }))
+  }
+  const skippedHosts = Array.from({ length: 14 }, (_, i) => ({
+    host: `skipped-${i + 1}.example`,
+    reason: i % 2 === 0 ? 'status-400' : 'repeated-failures',
+    at: 1000 + i
+  }))
+  const popupInfo = await bg.evaluate(`(async () => {
+    await chrome.storage.local.set(${JSON.stringify(popupData)})
+    const created = await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html'), active: true })
+    await chrome.storage.session.set({
+      skippedHosts: ${JSON.stringify(skippedHosts)},
+      fallbackCounts: { [String(created.id)]: 98765 }
+    })
+    return { tabId: created.id, url: created.url }
+  })()`)
+  let popupTarget
+  for (let i = 0; i < 40 && !popupTarget; i++) {
+    await sleep(250)
+    popupTarget = (await targets()).find(t => t.url && t.url.endsWith('/popup.html'))
+  }
+  check('popup opened in tab', !!popupTarget)
+  if (!popupTarget) throw new Error('no popup target')
+  const popup = await cdpSession(popupTarget.webSocketDebuggerUrl)
+  await popup.send('Emulation.setDeviceMetricsOverride', {
+    width: 560,
+    height: 520,
+    deviceScaleFactor: 1,
+    mobile: false
+  })
+  for (let i = 0; i < 30; i++) {
+    const ready = await popup.evaluate(`!!document.querySelector('.popup-tabs')`).catch(() => false)
+    if (ready) break
+    await sleep(200)
+  }
+  await sleep(500)
+
+  const layout = await popup.evaluate(`(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms))
+    const measure = () => {
+      const scroller = document.scrollingElement
+      const overflow = []
+      const elements = document.querySelectorAll('*')
+      for (const el of elements) {
+        const tag = (el.tagName || '').toLowerCase()
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') continue
+        const style = getComputedStyle(el)
+        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue
+        const rect = el.getBoundingClientRect()
+        if (rect.width === 0 && rect.height === 0) continue
+        if (el.clientHeight === 0 && el.clientWidth === 0) continue
+        if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) {
+          overflow.push({
+            tag,
+            cls: typeof el.className === 'string' ? el.className.slice(0, 80) : '',
+            sh: el.scrollHeight,
+            ch: el.clientHeight,
+            sw: el.scrollWidth,
+            cw: el.clientWidth,
+            text: (el.textContent || '').trim().slice(0, 40)
+          })
+        }
+      }
+      return {
+        viewport: { w: innerWidth, h: innerHeight },
+        body: { w: document.body.offsetWidth, h: document.body.offsetHeight },
+        scroll: {
+          h: scroller.scrollHeight,
+          ch: scroller.clientHeight,
+          w: scroller.scrollWidth,
+          cw: scroller.clientWidth
+        },
+        overflow
+      }
+    }
+    const report = {}
+    for (const tab of ['overview', 'sites', 'compression', 'service']) {
+      document.getElementById('popup-tab-' + tab).click()
+      await wait(150)
+      report[tab] = measure()
+    }
+    document.getElementById('popup-tab-overview').click()
+    await wait(150)
+    report.tiles = [...document.querySelectorAll('.stat-value')].map(el => el.textContent)
+    report.header = (document.querySelector('.popup-header') || {}).textContent || ''
+    document.querySelector('.stat-tile-clickable').click()
+    await wait(150)
+    report['sites-skipped'] = measure()
+    report.fallbackTile = {
+      activeTab: document.querySelector('.popup-tabs .item.active')
+        ? document.querySelector('.popup-tabs .item.active').getAttribute('data-tab')
+        : '',
+      skippedShown: !!document.querySelector('.site-rules-table-skipped')
+    }
+    return report
+  })()`)
+
+  for (const tab of ['overview', 'sites', 'compression', 'service', 'sites-skipped']) {
+    const m = layout[tab]
+    const fits = m.scroll.h <= m.scroll.ch && m.scroll.w <= m.scroll.cw
+    check(
+      `popup ${tab} fits 560x520 without page overflow`,
+      m.body.w === 560 && m.body.h === 520 && fits,
+      `body ${m.body.w}x${m.body.h}, scroll ${m.scroll.w}x${m.scroll.h} in ${m.scroll.cw}x${m.scroll.ch}`
+    )
+    check(
+      `popup ${tab} has no overflowing visible element`,
+      m.overflow.length === 0,
+      JSON.stringify(m.overflow)
+    )
+  }
+  check(
+    'popup fallback tile switches to sites with skipped hosts expanded',
+    layout.fallbackTile.activeTab === 'sites' && layout.fallbackTile.skippedShown,
+    JSON.stringify(layout.fallbackTile)
+  )
+  check(
+    'popup shows large statistics and per-tab fallback count',
+    layout.tiles[0].replace(/[^0-9]/g, '') === '987654321' &&
+      layout.tiles[3].replace(/[^0-9]/g, '') === '4321' &&
+      layout.header.includes('98765 fallbacks'),
+    JSON.stringify({ tiles: layout.tiles, header: layout.header })
+  )
+  popup.close()
 
   tab.close()
   bg.close()

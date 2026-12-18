@@ -26,21 +26,20 @@ export const ANY_URL = '^https?://.*$'
 // Local pages can't be reached by the proxy and shouldn't leak intranet hosts.
 // Kept to RE2-compatible syntax (no lookarounds or backreferences) because DNR
 // uses it as a regexFilter.
-export const PRIVATE_NETWORK_URL =
-  '^https?://(?:' +
-  'localhost' +
-  '|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}' +
-  '|10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}' +
-  '|192\\.168\\.\\d{1,3}\\.\\d{1,3}' +
-  '|172\\.(?:1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3}' +
-  '|169\\.254\\.\\d{1,3}\\.\\d{1,3}' +
-  '|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.\\d{1,3}\\.\\d{1,3}' +
-  '|\\[::1\\]' +
-  '|\\[f[cd][0-9a-f]{2}:[0-9a-f:]+\\]' +
-  '|\\[fe[89ab][0-9a-f]:[0-9a-f:]+\\]' +
-  '|[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:local|lan|internal|intranet|localhost|home\\.arpa)' +
-  '|[a-z0-9-]+' +
-  ')(?::\\d+)?(?:/|$)'
+// Chromium rejects the whole DNR rule set if one regexFilter exceeds RE2's
+// 2 KB memory limit, so the private-network skip list is split into small
+// patterns, one allow rule each. PRIVATE_NETWORK_URL joins them for JS use.
+const PORT_AND_PATH = '(?::\\d+)?(?:/|$)'
+const OCTET = '\\d{1,3}'
+export const PRIVATE_NETWORK_PATTERNS = [
+  `^https?://(?:localhost|127\\.${OCTET}\\.${OCTET}\\.${OCTET}|10\\.${OCTET}\\.${OCTET}\\.${OCTET})${PORT_AND_PATH}`,
+  `^https?://(?:192\\.168|169\\.254|172\\.(?:1[6-9]|2\\d|3[01]))\\.${OCTET}\\.${OCTET}${PORT_AND_PATH}`,
+  `^https?://100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.${OCTET}\\.${OCTET}${PORT_AND_PATH}`,
+  `^https?://\\[(?:::1|f[cd][0-9a-f]{2}:[0-9a-f:]+|fe[89ab][0-9a-f]:[0-9a-f:]+)\\]${PORT_AND_PATH}`,
+  `^https?://[^/:?#]+\\.(?:local|lan|internal|intranet|localhost|home\\.arpa)${PORT_AND_PATH}`,
+  `^https?://[a-z0-9-]+${PORT_AND_PATH}`
+]
+export const PRIVATE_NETWORK_URL = PRIVATE_NETWORK_PATTERNS.map(p => `(?:${p})`).join('|')
 
 /**
  * Ported 1:1 from background/shouldCompress.js. Tracking pixels are tiny and
@@ -86,7 +85,7 @@ export default function buildDynamicRules(state, imageTypes = IMAGE_TYPES) {
     rules.push(allowProxyRule(proxyUrl, imageTypes))
     rules.push(bypassRule(imageTypes))
 
-    const allowPatterns = [PRIVATE_NETWORK_URL, NOT_COMPRESSIBLE, ...TRACKING_PATTERNS]
+    const allowPatterns = [...PRIVATE_NETWORK_PATTERNS, NOT_COMPRESSIBLE, ...TRACKING_PATTERNS]
     allowPatterns.forEach((pattern, index) => {
       rules.push({
         id: ALLOW_RULE_ID_START + index,

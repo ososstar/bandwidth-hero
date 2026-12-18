@@ -1,8 +1,13 @@
 import React from 'react'
-import { Form, Input, Button, Label, Table, Dropdown, Message, Icon, Accordion } from 'semantic-ui-react'
-import { normalizeRuleValue, registrableDomain } from '../utils/siteRules'
+import { Input, Button, Label, Table, Dropdown, Icon } from 'semantic-ui-react'
+import { normalizeRuleValue } from '../utils/siteRules'
 
 const ROWS_PER_PAGE = 6
+
+function clampPage(page, totalPages) {
+  const safeTotal = Math.max(1, totalPages || 1)
+  return Math.min(Math.max(1, page || 1), safeTotal)
+}
 
 export default class SiteRulesList extends React.Component {
   constructor(props) {
@@ -15,47 +20,85 @@ export default class SiteRulesList extends React.Component {
       validationError: null,
       currentPage: 1,
       skippedHosts: [],
-      showSkipped: false
+      skippedPage: 1,
+      showSkipped: props.skippedExpanded !== undefined ? !!props.skippedExpanded : false
     }
+  }
+
+  componentDidMount() {
     this.loadSkippedHosts()
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+      this.storageChangedListener = (changes, areaName) => {
+        if (areaName !== 'session' || !changes.skippedHosts) return
+        const next = Array.isArray(changes.skippedHosts.newValue)
+          ? changes.skippedHosts.newValue
+          : []
+        const totalPages = Math.max(1, Math.ceil(next.length / ROWS_PER_PAGE))
+        this.setState(prevState => ({
+          skippedHosts: next,
+          skippedPage: clampPage(prevState.skippedPage, totalPages)
+        }))
+      }
+      chrome.storage.onChanged.addListener(this.storageChangedListener)
+    }
+  }
+
+  componentWillUnmount() {
+    if (
+      this.storageChangedListener &&
+      typeof chrome !== 'undefined' &&
+      chrome.storage &&
+      chrome.storage.onChanged
+    ) {
+      chrome.storage.onChanged.removeListener(this.storageChangedListener)
+    }
   }
 
   async loadSkippedHosts() {
-    // Guard: chrome may not be defined in test environment
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.session) {
-      try {
-        // Try to read from chrome.storage.session directly
-        const result = await chrome.storage.session.get('skippedHosts')
-        if (result && result.skippedHosts && Array.isArray(result.skippedHosts)) {
-          this.setState({ skippedHosts: result.skippedHosts })
-          return
-        }
-      } catch (e) {
-        console.log('Could not read skippedHosts from session:', e)
+    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.session) return
+
+    try {
+      const result = await chrome.storage.session.get('skippedHosts')
+      if (result && Array.isArray(result.skippedHosts)) {
+        const totalPages = Math.max(1, Math.ceil(result.skippedHosts.length / ROWS_PER_PAGE))
+        this.setState(prevState => ({
+          skippedHosts: result.skippedHosts,
+          skippedPage: clampPage(prevState.skippedPage, totalPages)
+        }))
+        return
       }
-      
-      // Try via background message
-      try {
-        if (chrome.runtime && chrome.runtime.sendMessage) {
-          const response = await chrome.runtime.sendMessage({ action: 'getSkippedHosts' })
-          if (response && response.skippedHosts) {
-            this.setState({ skippedHosts: response.skippedHosts })
-          }
+    } catch (e) {}
+
+    try {
+      if (chrome.runtime && chrome.runtime.sendMessage) {
+        const response = await chrome.runtime.sendMessage({ action: 'getSkippedHosts' })
+        if (response && Array.isArray(response.skippedHosts)) {
+          this.setState({ skippedHosts: response.skippedHosts })
         }
-      } catch (e) {
-        // Could be in popup context where sendMessage isn't available
-        console.log('Could not fetch skippedHosts via message:', e)
       }
-    }
+    } catch (e) {}
   }
 
   componentDidUpdate(prevProps) {
     if (prevProps.siteRules !== this.props.siteRules) {
-      this.setState({ rules: this.props.siteRules || [] })
+      const rules = this.props.siteRules || []
+      const totalPages = Math.max(1, Math.ceil(rules.length / ROWS_PER_PAGE))
+      this.setState(prevState => ({
+        rules,
+        currentPage: clampPage(prevState.currentPage, totalPages)
+      }))
+    }
+
+    if (
+      prevProps.skippedExpanded !== this.props.skippedExpanded &&
+      this.props.skippedExpanded !== undefined &&
+      !!this.props.skippedExpanded !== this.state.showSkipped
+    ) {
+      this.setState({ showSkipped: !!this.props.skippedExpanded })
     }
   }
 
-  handleNewValueChange = (e) => {
+  handleNewValueChange = e => {
     this.setState({ newValue: e.target.value, validationError: null })
   }
 
@@ -63,13 +106,13 @@ export default class SiteRulesList extends React.Component {
     this.setState({ newScope: value })
   }
 
-  handleFilterChange = (e) => {
+  handleFilterChange = e => {
     this.setState({ filter: e.target.value, currentPage: 1 })
   }
 
   handleAdd = () => {
     const { newValue, newScope } = this.state
-    
+
     if (!newValue.trim()) {
       this.setState({ validationError: 'Please enter a hostname' })
       return
@@ -81,22 +124,19 @@ export default class SiteRulesList extends React.Component {
       return
     }
 
-    // Check for duplicates
     const isDuplicate = this.state.rules.some(
       r => r.value.toLowerCase() === normalized && r.scope === newScope
     )
-    
+
     if (isDuplicate) {
       this.setState({ validationError: 'This rule already exists' })
       return
     }
 
-    // Call onAdd if provided
     if (this.props.onAdd) {
       this.props.onAdd(normalized, newScope)
     }
 
-    // Clear input
     this.setState({
       newValue: '',
       newScope: 'host',
@@ -111,16 +151,21 @@ export default class SiteRulesList extends React.Component {
   }
 
   handleAddFromSkipped = (host, reason) => {
-    // For skipped hosts, default to domain scope
     const normalized = normalizeRuleValue(host, 'domain')
-    if (normalized) {
-      if (this.props.onAdd) {
-        this.props.onAdd(normalized, 'domain')
-      }
+    if (normalized && this.props.onAdd) {
+      this.props.onAdd(normalized, 'domain')
     }
   }
 
-  handleKeyPress = (e) => {
+  handleRowKeyDown = (event, rule) => {
+    if (!event || !rule) return
+    if (event.key === 'Delete') {
+      if (event.preventDefault) event.preventDefault()
+      this.handleRemove(rule.value, rule.scope)
+    }
+  }
+
+  handleKeyPress = e => {
     if (e.key === 'Enter') {
       this.handleAdd()
     }
@@ -128,12 +173,10 @@ export default class SiteRulesList extends React.Component {
 
   getFilteredRules() {
     const { rules, filter } = this.state
-    if (!filter) return rules
-    
+    if (!filter) return rules || []
+
     const lowerFilter = filter.toLowerCase()
-    return rules.filter(
-      r => r.value.toLowerCase().includes(lowerFilter)
-    )
+    return (rules || []).filter(r => r.value.toLowerCase().includes(lowerFilter))
   }
 
   getPagedRules() {
@@ -147,93 +190,98 @@ export default class SiteRulesList extends React.Component {
     this.setState({ currentPage: activePage })
   }
 
-  toggleSkipped = () => {
-    this.setState(prevState => ({ showSkipped: !prevState.showSkipped }))
+  handleSkippedPageChange = (e, { activePage }) => {
+    this.setState({ skippedPage: activePage })
   }
 
-  render() {
-    const { rules, newValue, newScope, validationError, filter, currentPage, skippedHosts, showSkipped } = this.state
+  toggleSkipped = () => {
+    const next = !this.state.showSkipped
+    this.setState({ showSkipped: next })
+    if (typeof this.props.onSkippedExpandedChange === 'function') {
+      this.props.onSkippedExpandedChange(next)
+    }
+  }
+
+  renderPager(currentPage, totalPages, onChange) {
+    return (
+      <div className="rules-pager">
+        {totalPages > 1 && (
+          <Button.Group size="mini" basic>
+            <Button
+              type="button"
+              icon="chevron left"
+              aria-label="Previous page"
+              title="Previous page"
+              disabled={currentPage <= 1}
+              onClick={e => onChange(e, { activePage: currentPage - 1 })}
+            />
+            <Button
+              type="button"
+              disabled
+              content={`${currentPage} / ${totalPages}`}
+            />
+            <Button
+              type="button"
+              icon="chevron right"
+              aria-label="Next page"
+              title="Next page"
+              disabled={currentPage >= totalPages}
+              onClick={e => onChange(e, { activePage: currentPage + 1 })}
+            />
+          </Button.Group>
+        )}
+      </div>
+    )
+  }
+
+  renderRulesView() {
+    const { filter, currentPage } = this.state
     const filteredRules = this.getFilteredRules()
     const pagedRules = this.getPagedRules()
     const totalPages = Math.ceil(filteredRules.length / ROWS_PER_PAGE)
+    const displayPage = clampPage(currentPage, totalPages)
 
     return (
-      <div>
-        <Form>
-          <Form.Field>
-            <label>Add Site Rule</label>
-            <Input
-              fluid
-              value={newValue}
-              onChange={this.handleNewValueChange}
-              onKeyPress={this.handleKeyPress}
-              placeholder="Enter hostname or URL (e.g., example.com)"
-              error={!!validationError}
-            />
-            {validationError && (
-              <Message negative size="tiny" content={validationError} />
-            )}
-          </Form.Field>
-          <Form.Field inline>
-            <label>Scope:</label>
-            <Dropdown
-              selection
-              options={[
-                { key: 'host', value: 'host', text: 'Host only' },
-                { key: 'domain', value: 'domain', text: 'Domain + subdomains' }
-              ]}
-              value={newScope}
-              onChange={this.handleNewScopeChange}
-            />
-            <Button
-              primary
-              onClick={this.handleAdd}
-              disabled={!newValue.trim()}
-              content="Add"
-            />
-          </Form.Field>
-          
-          <Form.Field>
-            <label>Filter:</label>
-            <Input
-              fluid
-              value={filter}
-              onChange={this.handleFilterChange}
-              placeholder="Filter rules..."
-            />
-          </Form.Field>
-        </Form>
-
-        <Table basic="very" compact>
+      <div className="site-rules-view">
+        <Table basic="very" compact unstackable className="site-rules-table site-rules-table-rules">
           <Table.Header>
             <Table.Row>
               <Table.HeaderCell>Value</Table.HeaderCell>
               <Table.HeaderCell>Scope</Table.HeaderCell>
-              <Table.HeaderCell>Actions</Table.HeaderCell>
+              <Table.HeaderCell className="rule-actions">Actions</Table.HeaderCell>
             </Table.Row>
           </Table.Header>
           <Table.Body>
             {pagedRules.length === 0 ? (
               <Table.Row>
                 <Table.Cell colSpan="3" textAlign="center">
-                  No rules added yet
+                  {filter ? 'No matching rules' : 'No rules added yet'}
                 </Table.Cell>
               </Table.Row>
             ) : (
               pagedRules.map((rule, index) => (
-                <Table.Row key={`${rule.value}-${rule.scope}-${index}`}>
-                  <Table.Cell>{rule.value}</Table.Cell>
+                <Table.Row
+                  key={`${rule.value}-${rule.scope}-${index}`}
+                  className="site-rule-row"
+                  tabIndex={0}
+                  title={`${rule.value} — ${rule.scope === 'domain' ? 'domain' : 'host'} rule (press Delete to remove)`}
+                  onKeyDown={event => this.handleRowKeyDown(event, rule)}
+                >
+                  <Table.Cell title={rule.value}>{rule.value}</Table.Cell>
                   <Table.Cell>
-                    <Label size="tiny" color={rule.scope === 'domain' ? 'blue' : 'green'}>{
-                      rule.scope === 'domain' ? 'Domain' : 'Host'
-                    }</Label>
+                    <Label size="mini" color={rule.scope === 'domain' ? 'blue' : 'green'}>
+                      {rule.scope === 'domain' ? 'Domain' : 'Host'}
+                    </Label>
                   </Table.Cell>
-                  <Table.Cell>
+                  <Table.Cell className="rule-actions">
                     <Button
+                      type="button"
                       icon
-                      size="tiny"
+                      size="mini"
                       basic
                       negative
+                      aria-label={`Remove rule for ${rule.value}`}
+                      title={`Remove rule for ${rule.value}`}
                       onClick={() => this.handleRemove(rule.value, rule.scope)}
                     >
                       <Icon name="delete" />
@@ -244,68 +292,141 @@ export default class SiteRulesList extends React.Component {
             )}
           </Table.Body>
         </Table>
+        {this.renderPager(displayPage, totalPages, this.handlePageChange)}
+      </div>
+    )
+  }
 
-        {totalPages > 1 && (
-          <Button.Group size="mini" basic>
-            <Button
-              icon="chevron left"
-              disabled={currentPage <= 1}
-              onClick={e => this.handlePageChange(e, { activePage: currentPage - 1 })}
-            />
-            <Button disabled content={`${currentPage} / ${totalPages}`} />
-            <Button
-              icon="chevron right"
-              disabled={currentPage >= totalPages}
-              onClick={e => this.handlePageChange(e, { activePage: currentPage + 1 })}
-            />
-          </Button.Group>
-        )}
+  renderSkippedView() {
+    const { skippedHosts } = this.state
+    const totalPages = Math.max(1, Math.ceil(skippedHosts.length / ROWS_PER_PAGE))
+    const page = clampPage(this.state.skippedPage, totalPages)
+    const start = (page - 1) * ROWS_PER_PAGE
+    const pagedHosts = skippedHosts.slice(start, start + ROWS_PER_PAGE)
 
-        {skippedHosts.length > 0 && (
-          <div style={{ marginTop: '1em' }}>
-            <Accordion>
-              <Accordion.Title active={showSkipped} onClick={this.toggleSkipped}>
-                <Icon name="dropdown" />
-                Skipped automatically this session ({skippedHosts.length})
-              </Accordion.Title>
-              <Accordion.Content active={showSkipped}>
-                <Table basic="very" compact>
-                  <Table.Header>
-                    <Table.Row>
-                      <Table.HeaderCell>Host</Table.HeaderCell>
-                      <Table.HeaderCell>Reason</Table.HeaderCell>
-                      <Table.HeaderCell>Actions</Table.HeaderCell>
-                    </Table.Row>
-                  </Table.Header>
-                  <Table.Body>
-                    {skippedHosts.slice(0, 20).map((entry, index) => (
-                      <Table.Row key={index}>
-                        <Table.Cell>{entry.host}</Table.Cell>
-                        <Table.Cell>{entry.reason}</Table.Cell>
-                        <Table.Cell>
-                          <Button
-                            size="tiny"
-                            primary
-                            onClick={() => this.handleAddFromSkipped(entry.host, entry.reason)}
-                          >
-                            Add as rule
-                          </Button>
-                        </Table.Cell>
-                      </Table.Row>
-                    ))}
-                    {skippedHosts.length > 20 && (
-                      <Table.Row>
-                        <Table.Cell colSpan="3" textAlign="center">
-                          ... and {skippedHosts.length - 20} more
-                        </Table.Cell>
-                      </Table.Row>
-                    )}
-                  </Table.Body>
-                </Table>
-              </Accordion.Content>
-            </Accordion>
-          </div>
-        )}
+    return (
+      <div className="site-rules-view">
+        <Table basic="very" compact unstackable className="site-rules-table site-rules-table-skipped">
+          <Table.Header>
+            <Table.Row>
+              <Table.HeaderCell>Host</Table.HeaderCell>
+              <Table.HeaderCell>Reason</Table.HeaderCell>
+              <Table.HeaderCell className="rule-actions">Add</Table.HeaderCell>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {pagedHosts.map((entry, index) => {
+              const host = (entry && entry.host) || ''
+              const reason = (entry && entry.reason) || ''
+              return (
+                <Table.Row
+                  key={`${host}-${index}`}
+                  className="site-rule-row"
+                  title={`${host} — ${reason}`}
+                >
+                  <Table.Cell title={host}>{host}</Table.Cell>
+                  <Table.Cell title={reason}>{reason}</Table.Cell>
+                  <Table.Cell className="rule-actions">
+                    <Button
+                      type="button"
+                      size="mini"
+                      primary
+                      content="Add"
+                      title={`Add ${host} as a domain rule`}
+                      onClick={() => this.handleAddFromSkipped(host, reason)}
+                    />
+                  </Table.Cell>
+                </Table.Row>
+              )
+            })}
+          </Table.Body>
+        </Table>
+        {this.renderPager(page, totalPages, this.handleSkippedPageChange)}
+      </div>
+    )
+  }
+
+  render() {
+    const {
+      newValue,
+      newScope,
+      validationError,
+      filter,
+      skippedHosts,
+      showSkipped
+    } = this.state
+    const showSkippedEffective = showSkipped && skippedHosts.length > 0
+
+    return (
+      <div className="popup-panel sites-panel">
+        <div className="site-rule-add">
+          <Input
+            className="site-rule-input"
+            fluid
+            value={newValue}
+            onChange={this.handleNewValueChange}
+            onKeyPress={this.handleKeyPress}
+            placeholder="Add hostname or URL (e.g., example.com)"
+            aria-label="Add site rule"
+            error={!!validationError}
+          />
+          <Dropdown
+            className="site-rule-scope"
+            selection
+            compact
+            options={[
+              { key: 'host', value: 'host', text: 'Host only' },
+              { key: 'domain', value: 'domain', text: 'Domain + subdomains' }
+            ]}
+            value={newScope}
+            onChange={this.handleNewScopeChange}
+            aria-label="Rule scope"
+            title="Choose host only or domain + subdomains"
+          />
+          <Button
+            type="button"
+            primary
+            className="site-rule-add-button"
+            onClick={this.handleAdd}
+            disabled={!newValue.trim()}
+            content="Add"
+            title="Add site rule"
+          />
+        </div>
+
+        <div className="site-rule-filter-row">
+          <Input
+            className="site-rule-filter"
+            fluid
+            value={filter}
+            onChange={this.handleFilterChange}
+            placeholder="Filter rules..."
+            aria-label="Filter site rules"
+          />
+          <Button
+            type="button"
+            size="mini"
+            className={`skipped-toggle${showSkippedEffective ? ' active' : ''}`}
+            basic={!showSkippedEffective}
+            primary={showSkippedEffective}
+            onClick={this.toggleSkipped}
+            disabled={skippedHosts.length === 0}
+            content={`Skipped (${skippedHosts.length})`}
+            title={
+              skippedHosts.length === 0
+                ? 'No hosts were skipped automatically this session'
+                : `Show hosts skipped automatically this session (${skippedHosts.length})`
+            }
+          />
+        </div>
+
+        <div className="site-rule-error" title={validationError || ''}>
+          {validationError || ''}
+        </div>
+
+        <div className="site-rules-area">
+          {showSkippedEffective ? this.renderSkippedView() : this.renderRulesView()}
+        </div>
       </div>
     )
   }

@@ -4,6 +4,9 @@ import {
   wouldBeProxied,
   exactAllowRule,
   hostAllowRule,
+  tabPauseRule,
+  isPauseRule,
+  createFallbackManager,
   evaluateProxyResponse,
   proxyUrlPattern,
   isProxyRequestUrl
@@ -162,6 +165,16 @@ describe('rule builders and proxy failure classification', () => {
       action: { type: 'allow' },
       condition: { requestDomains: ['cdn.example.com'], resourceTypes: ['image'] }
     })
+    const pause = tabPauseRule(10002, 7, ['image', 'imageset'])
+    expect(pause).toEqual({
+      id: 10002,
+      priority: 3,
+      action: { type: 'allow' },
+      condition: { tabIds: [7], resourceTypes: ['image', 'imageset'] }
+    })
+    expect(isPauseRule(pause)).toBe(true)
+    expect(isPauseRule(exactAllowRule(1, 'https://a.example/x.png'))).toBe(false)
+    expect(isPauseRule(hostAllowRule(1, 'a.example'))).toBe(false)
   })
 
   it('classifies proxy responses and network errors', () => {
@@ -195,5 +208,60 @@ describe('rule builders and proxy failure classification', () => {
     expect(
       isProxyRequestUrl('http://proxy.example:9999/?url=http://a.b/x.png', 'http://proxy.example:18765/')
     ).toBe(false)
+  })
+})
+
+describe('per-tab pause session rules', () => {
+  function createMockChrome() {
+    const sessionRules = []
+    return {
+      sessionRules,
+      declarativeNetRequest: {
+        getSessionRules: jest.fn(async () => sessionRules.slice()),
+        updateSessionRules: jest.fn(async ({ removeRuleIds = [], addRules = [] }) => {
+          removeRuleIds.forEach(id => {
+            const index = sessionRules.findIndex(rule => rule.id === id)
+            if (index !== -1) sessionRules.splice(index, 1)
+          })
+          addRules.forEach(rule => sessionRules.push(rule))
+        })
+      }
+    }
+  }
+
+  it('adds, deduplicates, reports and clears pause rules per tab', async () => {
+    const chrome = createMockChrome()
+    const manager = createFallbackManager({
+      chrome,
+      getState: async () => baseState,
+      onFallback: () => {},
+      imageTypes: ['image', 'imageset']
+    })
+
+    expect(await manager.getTabPaused(5)).toBe(false)
+    expect(await manager.setTabPause(5, true)).toBe(true)
+    expect(await manager.getTabPaused(5)).toBe(true)
+    expect(chrome.sessionRules).toEqual([
+      {
+        id: 10000,
+        priority: 3,
+        action: { type: 'allow' },
+        condition: { tabIds: [5], resourceTypes: ['image', 'imageset'] }
+      }
+    ])
+
+    // Setting the same pause twice must not create a duplicate rule.
+    await manager.setTabPause(5, true)
+    expect(chrome.sessionRules).toHaveLength(1)
+
+    await manager.setTabPause(8, true)
+    expect(chrome.sessionRules).toHaveLength(2)
+    expect(await manager.clearTabPause(5)).toBe(true)
+    expect(await manager.getTabPaused(5)).toBe(false)
+    expect(await manager.getTabPaused(8)).toBe(true)
+    expect(chrome.sessionRules.map(rule => rule.condition.tabIds[0])).toEqual([8])
+
+    expect(await manager.setTabPause(8, false)).toBe(false)
+    expect(chrome.sessionRules).toHaveLength(0)
   })
 })

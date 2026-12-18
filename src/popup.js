@@ -11,7 +11,11 @@ chrome.storage.local.get(storedState => {
   chrome.tabs.query({ currentWindow: true, active: true }, tabs => {
     const [activeTab] = tabs
     ReactDOM.render(
-      <Popup currentUrl={activeTab.url} {...initialState} />,
+      <Popup
+        currentUrl={activeTab && activeTab.url}
+        tabId={activeTab && activeTab.id}
+        {...initialState}
+      />,
       document.getElementById('root')
     )
   })

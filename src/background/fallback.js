@@ -134,6 +134,35 @@ export function hostAllowRule(id, host, imageTypes = IMAGE_TYPES) {
   }
 }
 
+export function tabPauseRule(id, tabId, imageTypes = IMAGE_TYPES) {
+  return {
+    id,
+    priority: 3,
+    action: { type: 'allow' },
+    condition: {
+      tabIds: [tabId],
+      resourceTypes: Array.isArray(imageTypes) ? imageTypes : IMAGE_TYPES
+    }
+  }
+}
+
+export function isPauseRule(rule) {
+  const condition = rule && rule.condition
+  return !!(
+    rule &&
+    rule.action &&
+    rule.action.type === 'allow' &&
+    rule.priority === 3 &&
+    condition &&
+    Array.isArray(condition.tabIds) &&
+    condition.tabIds.length === 1 &&
+    typeof condition.tabIds[0] === 'number' &&
+    !condition.urlFilter &&
+    !condition.regexFilter &&
+    !condition.requestDomains
+  )
+}
+
 /**
  * webRequest match-pattern for the configured proxy URL. Browser match
  * patterns do not accept a port number, so the hostname is used and the
@@ -373,6 +402,22 @@ export function createFallbackManager({
     )
   }
 
+  async function currentPauseRules(tabId) {
+    const current = (await chrome.declarativeNetRequest.getSessionRules()) || []
+    return current.filter(
+      rule => isPauseRule(rule) && rule.condition.tabIds[0] === tabId
+    )
+  }
+
+  async function removePauseRules(tabId) {
+    const rules = await currentPauseRules(tabId)
+    if (rules.length === 0) return false
+    await chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: rules.map(rule => rule.id)
+    })
+    return true
+  }
+
   async function handleHostFailure(host, outcome) {
     const skipped = await loadSkippedHosts()
     if (skipped.some(item => item && item.host === host)) return
@@ -482,6 +527,52 @@ export function createFallbackManager({
     }
   }
 
+  function getTabPaused(tabId) {
+    if (typeof tabId !== 'number') return Promise.resolve(false)
+    return serialize(async () => {
+      try {
+        return (await currentPauseRules(tabId)).length > 0
+      } catch (e) {
+        return false
+      }
+    })
+  }
+
+  function setTabPause(tabId, paused) {
+    if (typeof tabId !== 'number') return Promise.resolve(false)
+    return serialize(async () => {
+      try {
+        if (!paused) {
+          await removePauseRules(tabId)
+          return false
+        }
+        await addSessionRule(
+          id => tabPauseRule(id, tabId, imageTypes),
+          rule => isPauseRule(rule) && rule.condition.tabIds[0] === tabId
+        )
+        return true
+      } catch (error) {
+        console.error('Bandwidth Hero: unable to update tab pause rule', error)
+        try {
+          return (await currentPauseRules(tabId)).length > 0
+        } catch (e) {
+          return false
+        }
+      }
+    })
+  }
+
+  function clearTabPause(tabId) {
+    if (typeof tabId !== 'number') return Promise.resolve(false)
+    return serialize(async () => {
+      try {
+        return await removePauseRules(tabId)
+      } catch (e) {
+        return false
+      }
+    })
+  }
+
   function recordProxyCompleted(details) {
     return serialize(() => recordResult(details, evaluateProxyResponse))
   }
@@ -495,6 +586,9 @@ export function createFallbackManager({
     recordProxyCompleted,
     recordProxyError,
     resetTab,
-    clearAll
+    clearAll,
+    getTabPaused,
+    setTabPause,
+    clearTabPause
   }
 }
