@@ -15,7 +15,8 @@ return{
   entry: {
     popup: './src/popup.js',
     setup: './src/setup.js',
-    background: './src/background.js'
+    background: './src/background.js',
+    fallback: './src/content/fallback.js'
   },
   output: {
     path: path.resolve(__dirname, isFirefox ? 'dist-firefox' : 'dist'),

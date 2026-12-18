@@ -17,10 +17,23 @@ const ALLOW_RULE_ID_START = 10
 export const ANY_URL = '^https?://.*$'
 
 // Local pages can't be reached by the proxy and shouldn't leak intranet hosts.
+// Kept to RE2-compatible syntax (no lookarounds or backreferences) because DNR
+// uses it as a regexFilter.
 export const PRIVATE_NETWORK_URL =
-  '^https?://(localhost|127\\.0\\.0\\.1|\\[::1\\]|10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}' +
+  '^https?://(?:' +
+  'localhost' +
+  '|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}' +
+  '|10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}' +
   '|192\\.168\\.\\d{1,3}\\.\\d{1,3}' +
-  '|172\\.(1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3})(:\\d+)?(/|$)'
+  '|172\\.(?:1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3}' +
+  '|169\\.254\\.\\d{1,3}\\.\\d{1,3}' +
+  '|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.\\d{1,3}\\.\\d{1,3}' +
+  '|\\[::1\\]' +
+  '|\\[f[cd][0-9a-f]{2}:[0-9a-f:]+\\]' +
+  '|\\[fe[89ab][0-9a-f]:[0-9a-f:]+\\]' +
+  '|[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:local|lan|internal|intranet|localhost|home\\.arpa)' +
+  '|[a-z0-9-]+' +
+  ')(?::\\d+)?(?:/|$)'
 
 /**
  * Ported 1:1 from background/shouldCompress.js. Tracking pixels are tiny and

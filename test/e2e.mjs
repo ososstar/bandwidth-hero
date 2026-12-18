@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
-import { PORT, createMockServer } from './e2e-server.mjs'
+import { PORT, createMockServer, FAIL_NAMES } from './e2e-server.mjs'
 
 const [extDir, paramsPath] = process.argv.slice(2).map(p => path.resolve(p))
 const CDP = 9445
@@ -101,9 +101,14 @@ try {
   await tab.send('Page.navigate', { url: `http://page.example:${PORT}/` })
   await sleep(3000)
 
-  const imgs = await tab.evaluate(
-    `[...document.images].map(i => ({ src: i.src, ok: i.complete && i.naturalWidth > 0 }))`
-  )
+  let imgs = []
+  for (let i = 0; i < 25; i++) {
+    imgs = await tab.evaluate(
+      `[...document.images].map(i => ({ src: i.src, ok: i.complete && i.naturalWidth > 0 }))`
+    )
+    if (Array.isArray(imgs) && imgs.length === 10 && imgs.every(i => i.ok)) break
+    await sleep(200)
+  }
   const urls = log.proxy.map(p => p.url)
   check(
     'query-string image proxied with full raw URL',
@@ -117,13 +122,57 @@ try {
   const hot = urls.filter(u => u.includes('hotlink')).length
   check('proxy 302 fallback: no redirect loop', hot === 1, `proxy saw hotlink ${hot}x`)
   check('proxy 302 fallback: original fetched', log.img.some(u => u.startsWith('/hotlink.png?sig=abc')), JSON.stringify(log.img))
-  const proxied = () => log.proxy.filter(p => !p.url.includes('hotlink')).length
+  const proxied = () => log.proxy.filter(p => !p.url.includes('hotlink') && !p.failure).length
   check('private-network image not proxied', !urls.some(u => u.includes('127.0.0.1')) && log.img.includes('/local.png'))
-  check('proxied images rendered despite page CSP', imgs.filter(i => i.ok).length === 6, JSON.stringify(imgs))
+  check('proxied images rendered despite page CSP', imgs.filter(i => i.ok).length === 10, JSON.stringify(imgs))
 
-  await sleep(1500)
-  const stats = await bg.evaluate('chrome.storage.local.get("statistics").then(s => s.statistics)')
+  const failureImgs = imgs.filter(i => FAIL_NAMES.some(name => i.src.includes('/' + name + '.png')))
+  check(
+    'proxy-failed images render from original',
+    failureImgs.length === 4 && failureImgs.every(i => i.ok),
+    JSON.stringify(failureImgs)
+  )
+  const failureOriginalFetches = FAIL_NAMES.map(
+    name => log.img.filter(u => u === `/${name}.png`).length
+  )
+  check(
+    'proxy-failed originals fetched bounded times',
+    failureOriginalFetches.every(n => n >= 1 && n <= 2),
+    JSON.stringify(failureOriginalFetches)
+  )
+  const failureProxyAttempts = FAIL_NAMES.map(
+    name => log.proxy.filter(p => p.url.includes(`/${name}.png`)).length
+  )
+  check(
+    'proxy-failed requests reached the proxy',
+    failureProxyAttempts.every(n => n >= 1),
+    JSON.stringify(failureProxyAttempts)
+  )
+
+  let stats
+  for (let i = 0; i < 30; i++) {
+    stats = await bg.evaluate('chrome.storage.local.get("statistics").then(s => s.statistics)')
+    if (stats && stats.filesFallback === 4) break
+    await sleep(200)
+  }
+  check('fallback statistics counted', stats?.filesFallback === 4, JSON.stringify(stats))
   check('statistics recorded', stats?.filesProcessed === proxied() && stats?.bytesSaved === 700 * proxied(), JSON.stringify(stats))
+
+  const badge = await bg.evaluate(`chrome.tabs.query({}).then(tabs => {
+    const t = tabs.find(t => (t.url || '').startsWith('http://page.example'))
+    return t ? chrome.action.getBadgeText({ tabId: t.id }) : null
+  })`)
+  check('fallback badge count', badge === '4', JSON.stringify(badge))
+
+  const skipped = await bg.evaluate(
+    `chrome.storage.session.get('skippedHosts').then(s => s.skippedHosts)`
+  )
+  check(
+    '400 host auto-skipped',
+    Array.isArray(skipped) &&
+      skipped.some(h => h.host === 'fail400.example' && h.reason && typeof h.at === 'number'),
+    JSON.stringify(skipped)
+  )
 
   // Reload: still proxied (no lingering exemption, rules survive).
   log.proxy.length = 0
@@ -132,6 +181,11 @@ try {
   await tab.send('Page.navigate', { url: `http://page.example:${PORT}/?back` })
   await sleep(2500)
   check('second load proxied again', proxied() === 2, JSON.stringify(log.proxy.map(p => p.url)))
+  const badgeAfter = await bg.evaluate(`chrome.tabs.query({}).then(tabs => {
+    const t = tabs.find(t => (t.url || '').startsWith('http://page.example'))
+    return t ? chrome.action.getBadgeText({ tabId: t.id }) : null
+  })`)
+  check('badge reset on navigation', badgeAfter === '' || badgeAfter === '0', JSON.stringify(badgeAfter))
 
   // Disabling must remove the redirect.
   log.proxy.length = 0

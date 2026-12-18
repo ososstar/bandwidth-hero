@@ -5,6 +5,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 
 export const PORT = 18765
+export const FAIL_NAMES = ['fail400', 'fail500', 'failhtml', 'failhung']
 
 // `srcset: true` adds a responsive image, which Firefox requests as `imageset`.
 export function createMockServer(paramsPath, { srcset = false } = {}) {
@@ -21,7 +22,25 @@ export function createMockServer(paramsPath, { srcset = false } = {}) {
     if (host === 'proxy.example') {
       const r = { originalUrl: req.url, params: {} }
       params(r, res, () => {
+        const failName = FAIL_NAMES.find(name => r.params.url.includes('/' + name + '.png'))
+        if (failName) r.params.failure = failName
         log.proxy.push(r.params)
+        if (failName === 'fail400') {
+          res.writeHead(400, { 'content-type': 'text/plain' })
+          return res.end('Blocked URL')
+        }
+        if (failName === 'fail500') {
+          res.writeHead(500, { 'content-type': 'text/plain' })
+          return res.end('proxy error')
+        }
+        if (failName === 'failhtml') {
+          res.writeHead(200, { 'content-type': 'text/html' })
+          return res.end('<!doctype html><title>login</title>login required')
+        }
+        if (failName === 'failhung') {
+          // Closed connection: simulates a hung/crashed proxy.
+          return res.destroy()
+        }
         if (r.params.url.includes('hotlink')) {
           // Stock proxy fallback when it can't fetch/compress: redirect.js
           // Express-like shim around the real proxy-patch/redirect.js
@@ -38,7 +57,11 @@ export function createMockServer(paramsPath, { srcset = false } = {}) {
       })
       return
     }
-    if (host === 'img.example' || (host === '127.0.0.1' && req.url.endsWith('.png'))) {
+    if (
+      host === 'img.example' ||
+      FAIL_NAMES.some(name => host === name + '.example') ||
+      (host === '127.0.0.1' && req.url.endsWith('.png'))
+    ) {
       log.img.push(req.url)
       res.writeHead(200, { 'content-type': req.url.includes('.svg') ? 'image/svg+xml' : 'image/png' })
       return res.end(req.url.includes('.svg') ? '<svg xmlns="http://www.w3.org/2000/svg"/>' : PNG)
@@ -49,6 +72,7 @@ export function createMockServer(paramsPath, { srcset = false } = {}) {
         'content-security-policy': "img-src 'self' http://img.example:" + PORT
       })
       const src = p => `<img src="http://img.example:${PORT}${p}">`
+      const failSrc = name => `<img src="http://${name}.example:${PORT}/${name}.png">`
       return res.end(
         '<!doctype html><title>t</title>' +
           src('/photo.png?w=800&h=600&l=5') +
@@ -58,6 +82,7 @@ export function createMockServer(paramsPath, { srcset = false } = {}) {
           `<img src="http://127.0.0.1:${PORT}/local.png">` +
           src('/hotlink.png?sig=abc') +
           (srcset ? `<img srcset="http://img.example:${PORT}/responsive.png?w=480 1x">` : '') +
+          FAIL_NAMES.map(failSrc).join('') +
           '<p id="done">ok</p>'
       )
     }

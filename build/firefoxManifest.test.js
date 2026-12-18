@@ -25,4 +25,9 @@ describe('firefoxManifest', () => {
   it('does not modify the Chromium manifest', () => {
     expect(chromeManifest.background).toEqual({ service_worker: 'background.bundle.js' })
   })
+
+  it('keeps the fallback content script', () => {
+    expect(manifest.content_scripts).toEqual(chromeManifest.content_scripts)
+    expect(manifest.content_scripts[0].js).toContain('fallback.bundle.js')
+  })
 })

@@ -3,7 +3,8 @@ export default {
   statistics: {
     filesProcessed: 0,
     bytesProcessed: 0,
-    bytesSaved: 0
+    bytesSaved: 0,
+    filesFallback: 0
   },
   disabledHosts: [],
   convertBw: true,

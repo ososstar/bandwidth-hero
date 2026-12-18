@@ -1,4 +1,4 @@
-import buildDynamicRules, { isProxying } from './rules'
+import buildDynamicRules, { isProxying, PRIVATE_NETWORK_URL } from './rules'
 
 const base = {
   enabled: true,
@@ -90,5 +90,57 @@ describe('buildDynamicRules', () => {
     rules
       .filter(rule => rule.id !== 2) // the CSP rule matches documents
       .forEach(rule => expect(rule.condition.resourceTypes).toEqual(imageTypes))
+  })
+})
+
+describe('PRIVATE_NETWORK_URL', () => {
+  const re = new RegExp(PRIVATE_NETWORK_URL)
+
+  it.each([
+    'http://nas/a.jpg',
+    'http://printer:8080/x.jpg',
+    'https://cam.local:8443/x.png',
+    'http://foo.lan/x',
+    'http://foo.internal/x',
+    'http://foo.intranet/x',
+    'http://foo.home.arpa/x',
+    'http://foo.localhost/x',
+    'http://localhost/x',
+    'http://127.0.0.1/x',
+    'http://127.9.8.7/x',
+    'http://10.1.2.3/x',
+    'http://172.16.0.1/x',
+    'http://172.31.255.255/x',
+    'http://192.168.1.1/x',
+    'http://169.254.1.1/x',
+    'http://100.64.0.1/x',
+    'http://100.100.1.1/x',
+    'http://100.127.255.255/x',
+    'http://[::1]/x',
+    'http://[fd12::1]/x',
+    'http://[fc00::]/x',
+    'http://[fe80::1]/x',
+    'http://[febf::1]/x'
+  ])('matches %s', url => {
+    expect(re.test(url)).toBe(true)
+  })
+
+  it.each([
+    'https://example.com/',
+    'https://100.200.1.1/',
+    'https://100.128.0.1/',
+    'https://172.32.0.1/',
+    'https://192.169.0.1/',
+    'https://localhost.evil.com/',
+    'https://notlocal.com/',
+    'https://foo.local.evil.com/',
+    'https://cam.localhost.evil.org/'
+  ])('does not match %s', url => {
+    expect(re.test(url)).toBe(false)
+  })
+
+  it('stays well under DNR regex length limits and is RE2-compatible', () => {
+    expect(PRIVATE_NETWORK_URL.length).toBeLessThan(2000)
+    expect(PRIVATE_NETWORK_URL).not.toMatch(/\(\?[=!<]/)
   })
 })
