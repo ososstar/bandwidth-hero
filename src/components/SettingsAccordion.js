@@ -1,13 +1,16 @@
 import React from 'react'
 import { Segment, Accordion, Icon } from 'semantic-ui-react'
-import ManageDisabled from './ManageDisabled'
+import SiteRulesList from './SiteRulesList'
 import CompressionSettings from './CompressionSettings'
 
+
 export default ({
+  siteRules,
   disabledHosts,
   convertBw,
   compressionLevel,
-  disabledOnChange,
+  onSiteRuleAdd,
+  onSiteRuleRemove,
   convertBwOnChange,
   isWebpSupported,
   compressionLevelOnChange,
@@ -19,10 +22,14 @@ export default ({
       <Accordion>
         <Accordion.Title>
           <Icon name="dropdown" />
-          Manage disabled sites
+          Manage site rules
         </Accordion.Title>
         <Accordion.Content>
-          <ManageDisabled disabledHosts={disabledHosts} onChange={disabledOnChange} />
+          <SiteRulesList
+            siteRules={siteRules}
+            onAdd={onSiteRuleAdd}
+            onRemove={onSiteRuleRemove}
+          />
         </Accordion.Content>
         <Accordion.Title>
           <Icon name="dropdown" />

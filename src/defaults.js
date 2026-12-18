@@ -6,6 +6,7 @@ export default {
     bytesSaved: 0
   },
   disabledHosts: [],
+  siteRules: [],
   convertBw: true,
   compressionLevel: 40,
   proxyUrl: '',

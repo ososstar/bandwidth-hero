@@ -164,9 +164,29 @@ try {
   await sleep(2000)
   check('second load proxied again', proxied() === 3, JSON.stringify(log.proxy.map(p => p.url)))
 
+  // Test site rules: domain rule for 'example' should disable compression for all .example hosts
+  log.proxy.length = 0
+  log.img.length = 0
+  await bidi.evaluate(ext, 'chrome.storage.local.set({ siteRules: [{ value: "example", scope: "domain", added: Date.now() }] })')
+  await sleep(1000)
+  await bidi.send('browsingContext.navigate', { context: tab, url: `http://page.example:${PORT}/?domain-rule`, wait: 'complete' })
+  await sleep(2000)
+  const domainRuleProxied = log.proxy.filter(p => !p.url.includes('hotlink')).length
+  check('site rules: domain rule for example disables compression on subdomains', domainRuleProxied === 0, `${domainRuleProxied} images proxied, expected 0`)
+
+  // Test site rules: host rule for 'img.example' only - pages on page.example should still have images proxied
+  log.proxy.length = 0
+  log.img.length = 0
+  await bidi.evaluate(ext, 'chrome.storage.local.set({ siteRules: [{ value: "img.example", scope: "host", added: Date.now() }] })')
+  await sleep(1000)
+  await bidi.send('browsingContext.navigate', { context: tab, url: `http://page.example:${PORT}/?host-rule`, wait: 'complete' })
+  await sleep(2000)
+  const hostRuleProxied = log.proxy.filter(p => !p.url.includes('hotlink')).length
+  check('site rules: host rule for img.example does not disable page.example', hostRuleProxied > 0, `${hostRuleProxied} images proxied from page.example, expected >0`)
+
   // Disabling must remove the redirect.
   log.proxy.length = 0
-  await bidi.evaluate(ext, 'chrome.storage.local.set({ enabled: false })')
+  await bidi.evaluate(ext, 'chrome.storage.local.set({ enabled: false, siteRules: [] })')
   await sleep(1000)
   await bidi.send('browsingContext.navigate', { context: tab, url: `http://page.example:${PORT}/?again`, wait: 'complete' })
   await sleep(2000)

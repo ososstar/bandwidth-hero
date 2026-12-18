@@ -13,6 +13,13 @@ const CSP_RULE_ID = 2
 const ALLOW_PROXY_RULE_ID = 3
 const BYPASS_RULE_ID = 4
 const ALLOW_RULE_ID_START = 10
+// Host-specific allow rules start at a higher ID to avoid conflicts
+const HOST_ALLOW_RULE_ID_START = 1000
+
+// Maximum number of regex-based allow rules (DNR dynamic regex rule limit is ~1000)
+// Reserve headroom: 500 for regex host allow rules + other rules
+const MAX_REGEX_ALLOW_RULES = 400
+
 
 export const ANY_URL = '^https?://.*$'
 
@@ -52,12 +59,17 @@ export const NOT_COMPRESSIBLE = '\\.(ico|svg)(\\?|$)|favicon'
  */
 export const IMAGE_TYPES = ['image']
 
+
 export default function buildDynamicRules(state, imageTypes = IMAGE_TYPES) {
   const rules = []
   const proxyUrl = (state.proxyUrl || '').trim()
 
   if (isProxying(state, proxyUrl)) {
-    rules.push(redirectRule(state, proxyUrl, imageTypes))
+    const { domainRules, hostRules } = splitSiteRules(state.siteRules)
+    // Legacy `disabledHosts` is migrated to siteRules on update and no longer read.
+    const allExcludedDomains = domainRules
+
+    rules.push(redirectRule(state, proxyUrl, imageTypes, allExcludedDomains))
     rules.push(allowProxyRule(proxyUrl, imageTypes))
     rules.push(bypassRule(imageTypes))
 
@@ -71,8 +83,15 @@ export default function buildDynamicRules(state, imageTypes = IMAGE_TYPES) {
       })
     })
 
+    // Add regex-based allow rules for host-specific exclusions
+    // DNR domain conditions match subdomains, so we can't exclude just a host
+    // without its subdomains. Use regex rules to allow images from that exact host.
+    const hostAllowRules = buildHostAllowRules(hostRules, imageTypes, HOST_ALLOW_RULE_ID_START, MAX_REGEX_ALLOW_RULES)
+    rules.push(...hostAllowRules)
+
     if (state.relaxCsp !== false) {
-      rules.push(cspRule(validHosts(state.disabledHosts)))
+      // CSP removal is excluded for all disabled hosts (both old and new)
+      rules.push(cspRule([...allExcludedDomains, ...hostRules]))
     }
   }
 
@@ -90,7 +109,94 @@ export function isProxying(state, proxyUrl = (state.proxyUrl || '').trim()) {
   return hostOf(proxyUrl) !== null
 }
 
-function redirectRule(state, proxyUrl, imageTypes) {
+/**
+ * Splits siteRules into domain and host rules, returning lowercase values.
+ * @param {Array} siteRules - Array of {value, scope, added} objects
+ * @returns {{domainRules: string[], hostRules: string[]}} Separated and normalized rule values
+ */
+function splitSiteRules(siteRules) {
+  const domainRules = []
+  const hostRules = []
+
+  if (!siteRules || !Array.isArray(siteRules)) {
+    return { domainRules, hostRules }
+  }
+
+  for (const rule of siteRules) {
+    if (!rule || !rule.value || !rule.scope) continue
+    const value = rule.value.toLowerCase()
+    // Validate hostname format
+    if (/^[a-z0-9\-]+(\.[a-z0-9\-]+)*$/.test(value)) {
+      if (rule.scope === 'domain') {
+        domainRules.push(value)
+      } else if (rule.scope === 'host') {
+        hostRules.push(value)
+      }
+    }
+  }
+
+  return { domainRules, hostRules }
+}
+
+/**
+ * Builds regex-based allow rules for host-specific exclusions.
+ * DNR cannot exclude a single host without its subdomains using domain conditions,
+ * so we use regex rules to allow images FROM that specific host.
+ * Also adds initiatorDomains-based allow rules for images ON pages of that host.
+ * 
+ * @param {string[]} hostRules - Array of hostname values with scope='host'
+ * @param {string[]} imageTypes - Resource types for image rules
+ * @param {number} startId - Starting rule ID
+ * @param {number} maxRules - Maximum number of regex rules to generate
+ * @returns {Array} Array of allow rules for host-specific exclusions
+ */
+function buildHostAllowRules(hostRules, imageTypes, startId, maxRules) {
+  const rules = []
+  
+  if (!hostRules || !Array.isArray(hostRules) || hostRules.length === 0) {
+    return rules
+  }
+
+  // Limit the number of regex rules to stay within DNR limits
+  const limitedHosts = hostRules.slice(0, maxRules)
+
+  for (let i = 0; i < limitedHosts.length; i++) {
+    const host = limitedHosts[i]
+    
+    // Rule 1: Allow images FROM this exact host (request domain matches exactly)
+    // Regex matches: ^https?://<host>(:\d+)?(/|$)
+    // This allows direct requests to images on this host
+    const requestRegex = `^https?://${escapeRegExp(host)}(:\\d+)?(/|$)`
+    
+    rules.push({
+      id: startId + i * 2,
+      priority: 2,
+      action: { type: 'allow' },
+      condition: {
+        regexFilter: requestRegex,
+        resourceTypes: imageTypes
+      }
+    })
+
+    // Rule 2: Allow images ON pages from this host (initiator domain)
+    // DNR initiatorDomains also covers subdomains, which is a limitation.
+    // We document this: if you add a host rule for 'sub.example.com',
+    // it will also apply to pages on 'www.sub.example.com'.
+    rules.push({
+      id: startId + i * 2 + 1,
+      priority: 2,
+      action: { type: 'allow' },
+      condition: {
+        initiatorDomains: [host],
+        resourceTypes: imageTypes
+      }
+    })
+  }
+
+  return rules
+}
+
+function redirectRule(state, proxyUrl, imageTypes, excludedDomains = []) {
   const separator = proxyUrl.indexOf('?') === -1 ? '?' : '&'
   const parameters = [
     `jpeg=${state.isWebpSupported === false ? 1 : 0}`,
@@ -100,10 +206,9 @@ function redirectRule(state, proxyUrl, imageTypes) {
   ].join('&')
 
   const condition = { regexFilter: ANY_URL, resourceTypes: imageTypes }
-  const disabledHosts = validHosts(state.disabledHosts)
-  if (disabledHosts.length > 0) {
-    condition.excludedInitiatorDomains = disabledHosts
-    condition.excludedRequestDomains = disabledHosts
+  if (excludedDomains.length > 0) {
+    condition.excludedInitiatorDomains = excludedDomains
+    condition.excludedRequestDomains = excludedDomains
   }
 
   return {
