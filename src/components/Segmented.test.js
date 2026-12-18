@@ -56,13 +56,29 @@ describe('SiteCard', () => {
     expect(radios.map(r => r.props.children)).toEqual(['Compress', 'Skip host', 'Skip domain'])
     expect(radios.map(r => r.props['aria-checked'])).toEqual(['false', 'false', 'true'])
     const hint = c.root.findByProps({ className: 'site-hint muted' })
-    expect(hint.props.children).toBe('Off for example.co.uk and its subdomains')
+    expect(hint.props.children).toBe('This site and every subdomain are skipped')
+    const rule = c.root.findByProps({ className: 'site-rule-value' })
+    expect(rule.props.children).toBe('example.co.uk')
   })
 
   it('shows the amber fallback note under Compress', () => {
     const c = render({ fallbackCount: 4 })
     const hint = c.root.findByProps({ className: 'site-hint warn' })
     expect(hint.props.children).toBe('4 images here loaded from the original')
+  })
+
+  it('previews a hovered option and restores on leave', () => {
+    const c = render({})
+    const radios = () => c.root.findAllByProps({ role: 'radio' })
+    renderer.act(() => radios()[2].props.onMouseEnter())
+    expect(c.root.findByProps({ className: 'site-hint muted' }).props.children).toBe(
+      'Preview: this site and every subdomain are skipped'
+    )
+    expect(radios().map(r => r.props['aria-checked'])).toEqual(['true', 'false', 'false'])
+    renderer.act(() => radios()[2].props.onMouseLeave())
+    expect(c.root.findByProps({ className: 'site-hint muted' }).props.children).toBe(
+      'Images here are compressed'
+    )
   })
 
   it('reports the chosen mode and disables the control without a host', () => {

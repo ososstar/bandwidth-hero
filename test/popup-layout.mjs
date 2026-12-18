@@ -3,7 +3,7 @@
 // active when the popup loaded is the "current site" (page.example).
 
 export const POPUP_WIDTH = 360
-export const MAIN_HEIGHT = 450
+export const MAIN_HEIGHT = 480
 export const ADVANCED_HEIGHT = 600
 
 export const POPUP_READY_SCRIPT = `!!document.querySelector('.screen-main')`
@@ -59,13 +59,14 @@ export const POPUP_LAYOUT_SCRIPT = `(async () => {
     const { siteRules } = await chrome.storage.local.get('siteRules')
     return siteRules.filter(r => r.value === host).map(r => r.scope)
   }
+  const ruleLine = () => q('.site-rule').textContent
   const report = {}
 
   report.main = measure()
   report.headline = q('.story-title').textContent
   report.sentence = q('.story-line').textContent
   report.imagesLine = q('.savings-foot .num').textContent
-  report.siteHost = q('.site-host').textContent
+  report.siteHost = q('.addr').getAttribute('title')
   report.hint = q('.site-hint').textContent
   report.hintWarn = q('.site-hint').classList.contains('warn')
   report.powerStatus = q('#power-status').textContent
@@ -74,9 +75,9 @@ export const POPUP_LAYOUT_SCRIPT = `(async () => {
   // Three-option site control.
   const byLabel = label => radios().find(r => r.textContent === label)
   await click(byLabel('Skip host'))
-  report.afterHost = { checked: checked(), rules: await rulesFor('page.example'), hint: q('.site-hint').textContent }
+  report.afterHost = { checked: checked(), rules: await rulesFor('page.example'), hint: q('.site-hint').textContent, rule: ruleLine(), address: q('.addr').textContent }
   await click(byLabel('Skip domain'))
-  report.afterDomain = { checked: checked(), rules: await rulesFor('page.example'), hint: q('.site-hint').textContent }
+  report.afterDomain = { checked: checked(), rules: await rulesFor('page.example'), hint: q('.site-hint').textContent, rule: ruleLine(), address: q('.addr').textContent }
   report.mainSkipped = measure()
   // Arrow keys move the selection like native radios.
   byLabel('Skip domain').focus()
@@ -84,7 +85,7 @@ export const POPUP_LAYOUT_SCRIPT = `(async () => {
   await wait(250)
   report.afterArrow = { checked: checked(), rules: await rulesFor('page.example') }
   await click(byLabel('Compress'))
-  report.afterCompress = { checked: checked(), rules: await rulesFor('page.example'), hint: q('.site-hint').textContent }
+  report.afterCompress = { checked: checked(), rules: await rulesFor('page.example'), hint: q('.site-hint').textContent, rule: ruleLine(), address: q('.addr').textContent }
 
   // Advanced screen.
   await click(q('.nav-link'))
@@ -160,14 +161,18 @@ export function checkPopupReport(check, r) {
     'site control: Skip host adds a host rule',
     r.afterHost.checked.join() === 'Skip host' &&
       r.afterHost.rules.join() === 'host' &&
-      r.afterHost.hint === 'Off for page.example only',
+      r.afterHost.hint === 'Only page.example is skipped, not its subdomains' &&
+      r.afterHost.rule === 'Rule ·Hostpage.example' &&
+      r.afterHost.address === 'page.example',
     JSON.stringify(r.afterHost)
   )
   check(
     'site control: Skip domain swaps it for a domain rule',
     r.afterDomain.checked.join() === 'Skip domain' &&
       r.afterDomain.rules.join() === 'domain' &&
-      r.afterDomain.hint === 'Off for page.example and its subdomains',
+      r.afterDomain.hint === 'page.example and its subdomains are skipped' &&
+      r.afterDomain.rule === 'Rule ·Domainpage.example' &&
+      r.afterDomain.address === '*.page.example',
     JSON.stringify(r.afterDomain)
   )
   check(

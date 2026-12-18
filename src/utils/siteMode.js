@@ -82,17 +82,65 @@ export function applySiteMode(rules, hostname, mode) {
   return current
 }
 
-export function siteHint({ mode, value, hostname, domain, fallbackCount }) {
-  if (mode === 'host') return { text: `Off for ${value || hostname} only`, warn: false }
-  if (mode === 'domain') {
-    return { text: `Off for ${value || domain} and its subdomains`, warn: false }
+/**
+ * Everything the "This site" address strip shows for `hostname`.
+ *  - `mode`/`value` come from siteState (what is saved); `preview` is an option
+ *    the user is hovering or focusing, shown without being saved.
+ * Returns the address split into `prefix` (subdomain part, with its trailing
+ * dot) and `core` (registrable domain, or the broader rule value), how much of
+ * each the shown option covers ('none' | 'light' | 'full'), and the rule line
+ * and description text.
+ */
+export function siteStrip({ hostname, mode = 'on', value = '', fallbackCount = 0, preview = null }) {
+  const host = String(hostname || '').toLowerCase()
+  const isPreview = !!preview && preview !== mode
+  const shown = isPreview ? preview : mode
+  const defaultDomain = registrableDomain(host) || host
+  const saved = !isPreview && value ? String(value).toLowerCase() : ''
+
+  let core = defaultDomain
+  if (shown === 'domain' && saved && (host === saved || host.endsWith('.' + saved))) core = saved
+  const prefix = host.endsWith('.' + core) ? host.slice(0, host.length - core.length) : ''
+  if (!prefix && host !== core) core = host
+  const hasSubdomain = prefix !== ''
+
+  const strip = {
+    mode: shown,
+    preview: isPreview,
+    prefix,
+    core,
+    hasSubdomain,
+    wildcard: shown === 'domain',
+    prefixCover: shown === 'host' ? 'full' : shown === 'domain' ? 'light' : 'none',
+    coreCover: shown === 'on' ? 'none' : 'full',
+    ruleScope: shown === 'on' ? null : shown,
+    ruleLabel: shown === 'host' ? 'Host' : shown === 'domain' ? 'Domain' : '',
+    ruleValue: '',
+    text: '',
+    warn: false
   }
-  const count = Number(fallbackCount) || 0
-  if (count > 0) {
-    return {
-      text: `${count.toLocaleString()} image${count === 1 ? '' : 's'} here loaded from the original`,
-      warn: true
+
+  let text
+  if (shown === 'host') {
+    strip.ruleValue = host
+    text = hasSubdomain
+      ? 'Only this exact site is skipped'
+      : `Only ${host} is skipped, not its subdomains`
+  } else if (shown === 'domain') {
+    strip.ruleValue = core
+    if (saved && core !== defaultDomain) {
+      text = `Skipped by an existing rule for ${core} and its subdomains`
+    } else if (hasSubdomain) text = 'This site and every subdomain are skipped'
+    else text = `${core} and its subdomains are skipped`
+  } else {
+    const count = isPreview ? 0 : Number(fallbackCount) || 0
+    if (count > 0) {
+      strip.warn = true
+      text = `${count.toLocaleString()} image${count === 1 ? '' : 's'} here loaded from the original`
+    } else {
+      text = 'Images here are compressed'
     }
   }
-  return { text: 'Compressing images on this site', warn: false }
+  strip.text = isPreview ? `Preview: ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text
+  return strip
 }

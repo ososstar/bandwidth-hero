@@ -23,7 +23,10 @@ export default class Segmented extends React.Component {
   }
 
   render() {
-    const { options, value, onChange, disabled, ariaLabel, labelledBy, className } = this.props
+    const { options, value, onChange, onPreview, disabled, ariaLabel, labelledBy, className } = this.props
+    const preview = (option, on) => {
+      if (onPreview && !disabled) onPreview(on && option.value !== value ? option.value : null)
+    }
     const selected = options.findIndex(option => option.value === value)
     const tabbable = selected === -1 ? 0 : selected
     return (
@@ -32,7 +35,9 @@ export default class Segmented extends React.Component {
         aria-label={ariaLabel}
         aria-labelledby={labelledBy}
         className={`segmented segmented-${options.length} ${className || ''}`.trim()}
+        style={{ '--seg-n': options.length, '--seg-i': Math.max(selected, 0) }}
       >
+        {selected !== -1 && <span className="seg-thumb" aria-hidden="true" />}
         {options.map((option, index) => {
           const checked = index === selected
           return (
@@ -48,6 +53,10 @@ export default class Segmented extends React.Component {
                 this.buttons[index] = el
               }}
               onClick={() => onChange(option.value)}
+              onMouseEnter={() => preview(option, true)}
+              onMouseLeave={() => preview(option, false)}
+              onFocus={() => preview(option, true)}
+              onBlur={() => preview(option, false)}
               onKeyDown={event => this.handleKeyDown(event, index)}
             >
               {option.label}

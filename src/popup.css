@@ -63,7 +63,7 @@ body.popup {
 }
 
 .popup-shell-main {
-  height: 450px;
+  height: 480px;
 }
 
 .popup-shell-advanced {
@@ -363,14 +363,115 @@ input:focus-visible {
   min-width: 0;
 }
 
-.site-host {
+.site-head .card-title {
+  flex: 0 0 auto;
+}
+
+/* Rule line: which rule applies to this page (or would, when previewing) */
+.site-rule {
   flex: 1 1 auto;
   min-width: 0;
-  text-align: right;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
   font-size: 12px;
   white-space: nowrap;
+}
+
+.site-rule .muted {
+  flex: 0 0 auto;
+}
+
+.site-rule-value {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: #111111;
+}
+
+.site-rule-preview .site-rule-value,
+.site-rule-preview .muted {
+  opacity: 0.75;
+}
+
+.site-rule-preview .tag {
+  outline: 1px dashed #1976d2;
+  outline-offset: 0;
+}
+
+/* Address strip: the host split into subdomain + registrable domain */
+.site-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  animation: strip-confirm 0.35s ease-out;
+}
+
+.addr {
+  align-self: flex-start;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.addr-part {
+  min-width: 0;
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: #111111;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.addr-part:first-child:not(:last-child) {
+  flex: 0 1 auto;
+}
+
+.addr-full {
+  background: #e3f2fd;
+  color: #0d47a1;
+  font-weight: 600;
+}
+
+.addr-light {
+  background: #f1f8fe;
+  color: #1565c0;
+}
+
+.addr-preview {
+  border-style: dashed;
+  border-color: #1976d2;
+}
+
+.addr-preview .addr-full {
+  background: #f1f8fe;
+}
+
+.addr-preview .addr-light {
+  background: transparent;
+}
+
+@keyframes strip-confirm {
+  from {
+    opacity: 0.4;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .site-hint {
@@ -382,6 +483,7 @@ input:focus-visible {
 
 /* Segmented control */
 .segmented {
+  position: relative;
   display: grid;
   gap: 4px;
   padding: 3px;
@@ -398,16 +500,38 @@ input:focus-visible {
   border-radius: 8px;
 }
 
+.seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px - (var(--seg-n) - 1) * 4px) / var(--seg-n));
+  transform: translateX(calc(var(--seg-i) * (100% + 4px)));
+  transition: transform 0.18s cubic-bezier(0.3, 0.7, 0.3, 1);
+  background: #ffffff;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.15);
+  pointer-events: none;
+}
+
+.segmented-4 .seg-thumb {
+  border-radius: 6px;
+}
+
 .seg {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   min-height: 34px;
   padding: 8px 8px;
   border: 0;
   border-radius: 6px;
   background: transparent;
+  box-shadow: none;
   color: #475569;
   font-size: 12px;
   font-weight: 500;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .segmented-4 .seg {
@@ -416,18 +540,42 @@ input:focus-visible {
 }
 
 .seg:hover:not(:disabled):not(.seg-on) {
-  background: #e2e8f0;
+  background: rgba(25, 118, 210, 0.1);
+  color: #1565c0;
+}
+
+.seg:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.seg:active:not(:disabled):not(.seg-on) {
+  background: rgba(25, 118, 210, 0.18);
+}
+
+.seg:focus-visible {
+  outline: 2px solid #1976d2;
+  outline-offset: -2px;
 }
 
 .seg-on {
-  background: #ffffff;
   color: #111111;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.15);
 }
 
 .seg:disabled {
   opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg-thumb,
+  .seg,
+  .addr-part {
+    transition: none;
+  }
+
+  .site-strip {
+    animation: none;
+  }
 }
 
 /* Footer navigation */
@@ -717,4 +865,8 @@ input:focus-visible {
 .toast-undo:focus-visible {
   color: #bfdbfe;
   outline: 2px solid rgba(147, 197, 253, 0.55);
+}
+
+.card.site {
+  gap: 8px;
 }
